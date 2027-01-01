@@ -79,18 +79,27 @@ def fmt(value, digits=1):
     return "-" if value is None else f"{value:.{digits}f}"
 
 
-def edit_details(runs: list) -> list:
-    """Every harness edit found in the journals, grouped by arm, kind and action."""
+def edit_details(runs: list, results: Path) -> list:
+    """Every harness edit found in the journals, grouped by arm, kind and action.
+    A journal that cannot be read and a line that is not a JSON object are skipped."""
     grouped = {}
     for run in runs:
         journal = run.get("journal")
-        if not journal or not Path(journal).exists():
+        if not journal:
             continue
-        for line in Path(journal).read_text(encoding="utf-8").splitlines():
-            if not line.strip():
+        path = Path(journal)
+        if not path.is_absolute():
+            path = results / path
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                event = json.loads(line)
+            except ValueError:
                 continue
-            event = json.loads(line)
-            if event.get("type") != "edit":
+            if not isinstance(event, dict) or event.get("type") != "edit":
                 continue
             key = (run["arm"], event.get("kind"), event.get("action"))
             grouped.setdefault(key, []).append({"task": run["task"], "path": event.get("path"), "solved": run["solved"]})
@@ -117,7 +126,7 @@ def main() -> int:
             "model": runs[0]["model"],
             "arms": {arm: aggregate([r for r in runs if r["arm"] == arm]) for arm in arms},
             "paired": [paired(runs, a, b) for a, b in (("A", "C"), ("A", "B"), ("B", "C")) if a in arms and b in arms],
-            "edits_detail": edit_details(runs),
+            "edits_detail": edit_details(runs, results),
             "tasks": sorted({r["task"] for r in runs}),
         }
     (results / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
