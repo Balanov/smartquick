@@ -1,0 +1,1 @@
+Create the module `textstats.py` described in `SPEC.md`, which is in the working directory. Implement every function with exactly the name, parameters and behaviour the spec gives, using only the Python standard library. Do not change `SPEC.md`. The file `test_textstats.py` already holds the checks; all of them must pass.
