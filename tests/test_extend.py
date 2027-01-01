@@ -61,6 +61,20 @@ class ExtendTest(unittest.TestCase):
         self.assertEqual(body, "# Skill: demo\n\nStep one.\nStep two.\n")
         self.assertTrue(missing.startswith("[error] no skill named nope"))
 
+    def test_loop_sends_the_skills_note_and_the_skill_tool(self):
+        from mock_openai import MockOpenAI
+
+        self.extend()
+        skill = self.root / ".sq" / "skills" / "demo"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("---\nname: demo\ndescription: How to demo things.\n---\nStep one.\n", encoding="utf-8")
+        with MockOpenAI([{"content": "done", "tool_calls": []}]) as mock:
+            result = sq.run("do it", self.root, {"model": "mock", "base_url": mock.base_url, "api_key_env": "", "stream": False, "quiet": True, "max_turns": 3})
+        self.assertEqual(result["reason"], "stop")
+        system = mock.requests[0]["messages"][0]["content"]
+        self.assertIn("1 saved skills are in .sq/skills/", system)
+        self.assertIn("skill", [tool["function"]["name"] for tool in mock.requests[0]["tools"]])
+
     def test_license_gate(self):
         self.assertEqual(sq.license_name(MIT), "MIT")
         self.assertEqual(sq.license_name("Apache License\nVersion 2.0, January 2004\n"), "Apache-2.0")
