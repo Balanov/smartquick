@@ -1190,19 +1190,19 @@ body.sql .sql-snip code { background: transparent; padding: 0; font-size: 12px; 
       <h2 class="sql-h2" id="measured-title">Two harnesses, side by side</h2>
       <p class="sql-lede">FreeHand is an agent harness from Microsoft Research. The table compares the things that can be counted — code, footprint, prefix, startup and per-turn overhead — and only those.</p>
       <div class="sql-measure">
-  <p class="sql-measure-meta">Measured on <time datetime="2027-01-01T19:11:45+03:00">2027-01-01 19:11:45</time> · against FreeHand <strong>0.2.2</strong> · Python 3.14.7 · Windows-11-10.0.28020-SP0 · static prefix in o200k_base tokens.</p>
+  <p class="sql-measure-meta">Measured on <time datetime="2027-01-01T19:46:48+03:00">2027-01-01 19:46:48</time> · against FreeHand <strong>0.2.2</strong> · Python 3.14.7 · Windows-11-10.0.28020-SP0 · static prefix in o200k_base tokens.</p>
   <div class="sql-table-wrap">
     <table class="sql-table">
       <thead><tr><th scope="col">Metric</th><th scope="col">SmartQuick (SQ)</th><th scope="col">FreeHand</th><th scope="col">FreeHand ÷ SQ</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Lines of code</th><td>1,067</td><td>25,911</td><td><span class="sql-null">—</span></td></tr>
-        <tr><th scope="row">Lines, total</th><td>1,277</td><td>29,759</td><td><span class="sql-ratio">23.3×</span></td></tr>
+        <tr><th scope="row">Lines of code</th><td>1,244</td><td>25,911</td><td><span class="sql-null">—</span></td></tr>
+        <tr><th scope="row">Lines, total</th><td>1,469</td><td>29,759</td><td><span class="sql-ratio">20.26×</span></td></tr>
         <tr><th scope="row">Files (.py)</th><td>1</td><td>62</td><td><span class="sql-null">—</span></td></tr>
         <tr><th scope="row">Runtime dependencies</th><td>0</td><td>4</td><td><span class="sql-null">—</span></td></tr>
-        <tr><th scope="row">Package bytes</th><td>54,012 B</td><td>6,333,580 B<span class="sql-sub">unpacked wheel · wheel file 1,563,985 B</span></td><td><span class="sql-ratio">117.26×</span></td></tr>
-        <tr><th scope="row">Static prefix</th><td>219 tokens</td><td>432 tokens</td><td><span class="sql-ratio">1.97×</span></td></tr>
-        <tr><th scope="row">Startup to first request</th><td>277.9 ms</td><td>1,977.1 ms</td><td><span class="sql-ratio">7.11×</span></td></tr>
-        <tr><th scope="row">Per-turn overhead</th><td>98.3 ms</td><td>741.2 ms</td><td><span class="sql-ratio">7.54×</span></td></tr>
+        <tr><th scope="row">Package bytes</th><td>62,297 B</td><td>6,333,580 B<span class="sql-sub">unpacked wheel · wheel file 1,563,985 B</span></td><td><span class="sql-ratio">101.67×</span></td></tr>
+        <tr><th scope="row">Static prefix</th><td>219 tokens</td><td>426 tokens</td><td><span class="sql-ratio">1.95×</span></td></tr>
+        <tr><th scope="row">Startup to first request</th><td>136.7 ms</td><td>928.2 ms</td><td><span class="sql-ratio">6.79×</span></td></tr>
+        <tr><th scope="row">Per-turn overhead</th><td>84.7 ms</td><td>443.1 ms</td><td><span class="sql-ratio">5.23×</span></td></tr>
       </tbody>
     </table>
   </div>
