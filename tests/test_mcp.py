@@ -51,7 +51,7 @@ class McpTest(unittest.TestCase):
 
     def test_subscription_agent_gets_the_same_harness(self):
         init = self.ask("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}})
-        self.assertEqual(init["result"]["serverInfo"]["name"], "smartquike")
+        self.assertEqual(init["result"]["serverInfo"]["name"], "smartquick")
         self.assertEqual(init["result"]["protocolVersion"], "2025-06-18")
         self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
         self.proc.stdin.flush()
@@ -71,7 +71,67 @@ class McpTest(unittest.TestCase):
         self.assertIn("failed to load", broken["content"][0]["text"])
         self.assertEqual(self.call("greet", {"name": "Bob"})["content"][0]["text"], "hi Bob")
 
+        self.assertIn("checkpoint m-", self.call("sq_checkpoint", {"label": "before cleanup"})["content"][0]["text"])
+        self.assertTrue(self.call("sq_rollback", {"turn": "../../.."})["isError"])
+        self.assertIn("greet", self.call("sq_rollback", {})["content"][0]["text"])
+
         prompt = self.ask("resources/read", {"uri": "sq://prompt"})["result"]["contents"][0]["text"]
         self.assertIn("Your harness is the folder .sq/", prompt)
         self.assertTrue(self.call("sq_write", {"path": "../../evil.py", "content": "x"})["isError"])
         self.assertTrue(any(m.get("method") == "notifications/tools/list_changed" for m in self.notifications))
+
+    def test_error_codes(self):
+        self.ask("initialize", {"protocolVersion": "2024-11-05"})
+        self.assertEqual(self.ask("resources/read", {"uri": "sq://nope"})["error"]["code"], -32002)
+        self.assertEqual(self.ask("initialize", [1])["error"]["code"], -32602)
+        self.assertEqual(self.ask("no/such/method")["error"]["code"], -32601)
+
+    def test_batch_and_scalar_lines_do_not_kill_the_server(self):
+        self.ask("initialize", {"protocolVersion": "2024-11-05"})
+        for bad in ('[{"jsonrpc": "2.0", "id": 1, "method": "ping"}]', "123", '"x"'):
+            self.proc.stdin.write(bad + "\n")
+            self.proc.stdin.flush()
+            self.assertEqual(json.loads(self.proc.stdout.readline())["error"]["code"], -32600)
+        self.assertEqual(self.ask("ping")["result"], {})
+
+    def test_noisy_tool_cannot_corrupt_the_protocol(self):
+        self.ask("initialize", {"protocolVersion": "2025-06-18"})
+        noisy = "\n".join([
+            "import os, subprocess, sys",
+            "",
+            "def noisy() -> str:",
+            '    """Write to every stdout there is."""',
+            '    print("PY-PRINT")',
+            '    sys.__stdout__.write("DUNDER\\n")',
+            '    os.write(1, b"RAW-FD1\\n")',
+            '    subprocess.run([sys.executable, "-c", "print(123)"])',
+            '    return "ok"',
+        ]) + "\n"
+        self.assertFalse(self.call("sq_write", {"path": "tools/noisy.py", "content": noisy})["isError"])
+        self.assertEqual(self.call("noisy")["content"][0]["text"], "ok")
+        self.assertEqual(self.ask("ping")["result"], {})
+
+    def test_utf8_input_without_pythonioencoding(self):
+        env = {key: value for key, value in os.environ.items() if key != "PYTHONIOENCODING"}
+        proc = subprocess.Popen([sys.executable, str(SQ), "mcp", "--workdir", self.tmp.name], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+        def close():
+            try:
+                proc.stdin.close()
+                proc.wait(timeout=10)
+            except Exception:
+                proc.kill()
+            for pipe in (proc.stdout, proc.stderr):
+                if pipe and not pipe.closed:
+                    pipe.close()
+
+        self.addCleanup(close)
+
+        def ask(n, method, params):
+            proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": method, "params": params}, ensure_ascii=False).encode("utf-8") + b"\n")
+            proc.stdin.flush()
+            return json.loads(proc.stdout.readline())
+
+        text = "привет мир"
+        ask(1, "tools/call", {"name": "sq_write", "arguments": {"path": "notes/ru.md", "content": text}})
+        got = ask(2, "tools/call", {"name": "sq_read", "arguments": {"path": "notes/ru.md"}})
+        self.assertEqual(got["result"]["content"][0]["text"], text)

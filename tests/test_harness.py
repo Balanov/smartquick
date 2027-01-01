@@ -87,3 +87,11 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(properties["c"], {"type": "array", "items": {"type": "string"}})
         self.assertEqual(properties["d"], {"type": "boolean"})
         self.assertEqual(properties["e"], {"type": "number"})
+
+    def test_broken_files_with_the_same_name_do_not_collide(self):
+        self.state.path("loop.py").write_text("def should_stop(state)\n", encoding="utf-8")
+        self.tool("loop.py", "def x(:\n")
+        harness, notes = sq.load_harness(self.state, None)
+        self.assertEqual(len(notes), 2)
+        names = sorted(p.name for p in (self.state.dir / "broken").iterdir())
+        self.assertEqual(names, ["0000-loop.py", "0000-tools__loop.py"])

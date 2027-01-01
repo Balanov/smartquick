@@ -83,6 +83,20 @@ class LoopTest(unittest.TestCase):
         self.assertFalse((self.root / ".sq" / "tools" / "x.py").exists())
         self.assertTrue(any(e["type"] == "edit" and e["action"] == "broken" for e in events))
 
+    def test_failing_hook_does_not_crash_the_loop(self):
+        def write_loop(body):
+            (self.root / ".sq" / "loop.py").write_text('def before_turn(state):\n    raise RuntimeError("boom")\n\n\ndef should_stop(state):\n    raise RuntimeError("bang")\n', encoding="utf-8")
+
+        result, mock, transcript, events = self.loop([
+            {"content": "", "tool_calls": ECHO, "side_effect": write_loop},
+            {"content": "done", "tool_calls": []},
+        ])
+        self.assertEqual(result["reason"], "stop")
+        self.assertEqual(result["answer"], "done")
+        said = [m["content"] for m in transcript if m["role"] == "user"]
+        self.assertTrue(any("hook before_turn failed" in s for s in said))
+        self.assertTrue(any("hook should_stop failed" in s for s in said))
+
     def test_freeze_ignores_new_tools(self):
         replies = [
             {"content": "", "tool_calls": ECHO, "side_effect": lambda body: self.tool("greet.py", GREET)},
@@ -151,10 +165,74 @@ class LoopTest(unittest.TestCase):
         self.assertEqual(transcript[1]["content"], "hello")
 
     def test_continue_keeps_the_transcript(self):
-        with MockOpenAI([{"content": "first", "tool_calls": []}]) as mock:
+        with MockOpenAI([{"content": "", "tool_calls": ECHO}, {"content": "first", "tool_calls": []}]) as mock:
             sq.run("task one", self.root, self.options(mock))
-        with MockOpenAI([{"content": "second", "tool_calls": []}]) as mock:
+        with MockOpenAI([{"content": "", "tool_calls": ECHO}, {"content": "second", "tool_calls": []}]) as mock:
             sq.run("task two", self.root, self.options(mock, **{"continue": True}))
         said = [m["content"] for m in mock.requests[0]["messages"] if m["role"] == "user"]
         self.assertIn("task one", said)
         self.assertIn("task two", said)
+        self.assertEqual(sorted(p.name for p in (self.root / ".sq" / "checkpoints").iterdir()), ["0001", "0002"])
+
+    def test_transport_failure_ends_with_api_error(self):
+        result, mock, transcript, events = self.loop([{"raw": "[1,2,3]"}])
+        self.assertEqual(result["reason"], "api_error")
+        self.assertEqual(events[-1]["reason"], "api_error")
+
+    def test_system_exit_in_model_code_is_contained(self):
+        def write_files(body):
+            (self.root / ".sq" / "loop.py").write_text("import sys\n\ndef before_turn(state):\n    sys.exit(9)\n", encoding="utf-8")
+            self.tool("quitter.py", "import sys\n\ndef quit_now() -> str:\n    \"\"\"Exit.\"\"\"\n    sys.exit(5)\n")
+
+        result, mock, transcript, events = self.loop([
+            {"content": "", "tool_calls": ECHO, "side_effect": write_files},
+            {"content": "", "tool_calls": [{"name": "quit_now", "arguments": {}}]},
+            {"content": "done", "tool_calls": []},
+        ])
+        self.assertEqual(result["reason"], "stop")
+        said = [m["content"] for m in transcript if m["role"] == "user"]
+        self.assertTrue(any("hook before_turn failed (SystemExit: 9)" in s for s in said))
+        self.assertIn("[error] SystemExit: 5", [m["content"] for m in transcript if m["role"] == "tool"])
+
+    def test_system_exit_at_import_is_a_broken_file(self):
+        def write_loop(body):
+            (self.root / ".sq" / "loop.py").write_text("import sys\nsys.exit(3)\n", encoding="utf-8")
+
+        result, mock, transcript, events = self.loop([
+            {"content": "", "tool_calls": ECHO, "side_effect": write_loop},
+            {"content": "done", "tool_calls": []},
+        ])
+        self.assertEqual(result["reason"], "stop")
+        said = [m["content"] for m in transcript if m["role"] == "user"]
+        self.assertTrue(any("loop.py failed to load (SystemExit: 3)" in s for s in said))
+        self.assertEqual(len(list((self.root / ".sq" / "broken").iterdir())), 1)
+
+    def test_transcript_reset_mid_turn_stays_valid(self):
+        def reset(body):
+            (self.root / ".sq" / "transcript.json").write_text("[]", encoding="utf-8")
+
+        result, mock, transcript, events = self.loop([
+            {"content": "", "tool_calls": ECHO, "side_effect": reset},
+            {"content": "done", "tool_calls": []},
+        ])
+        self.assertEqual(result["reason"], "stop")
+        self.assertIsNone(sq.State.validate_transcript(transcript, final=True))
+        self.assertEqual([m["role"] for m in transcript[:2]], ["assistant", "tool"])
+        self.assertTrue(any(e["type"] == "edit" and e["kind"] == "transcript" and e["action"] == "changed" for e in events))
+
+    def test_bad_config_types_fall_back_to_defaults(self):
+        (self.root / ".sq").mkdir()
+        (self.root / ".sq" / "config.json").write_text(json.dumps({"max_turns": "lots", "prices": {"mock": "free"}}), encoding="utf-8")
+        result, mock, transcript, events = self.loop([{"content": "done", "tool_calls": []}])
+        self.assertEqual(result["reason"], "stop")
+        self.assertEqual(result["cost"], 0.0)
+
+    def test_meter_hook_result_is_always_text(self):
+        def write_loop(body):
+            (self.root / ".sq" / "loop.py").write_text('def meter(state):\n    return {"turn": state["turn"]}\n', encoding="utf-8")
+
+        result, mock, transcript, events = self.loop([
+            {"content": "", "tool_calls": ECHO, "side_effect": write_loop},
+            {"content": "done", "tool_calls": []},
+        ])
+        self.assertTrue(all(isinstance(m["content"], str) for m in transcript if m["role"] == "user"))

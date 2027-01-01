@@ -70,8 +70,27 @@ class ModelTest(unittest.TestCase):
         self.assertIn("42", out)
         self.assertNotIn("[exit", out)
 
+    def test_bash_runs_a_heredoc(self):
+        out = sq.run_tool(self.harness, "bash", {"command": "cat <<'EOF'\nline one\nline two\nEOF"})
+        self.assertIn("line one\nline two", out.replace("\r\n", "\n"))
+
     def test_bash_reports_exit_code_and_timeout(self):
         failed = sq.run_tool(self.harness, "bash", {"command": 'python -c "import sys; sys.exit(3)"'})
         self.assertIn("[exit 3]", failed)
         slow = sq.run_tool(self.harness, "bash", {"command": 'python -c "import time; time.sleep(5)"', "timeout": 1})
         self.assertIn("[timeout after 1s]", slow)
+
+    def test_malformed_response_becomes_model_error(self):
+        for raw in ("[1,2,3]", '{"choices": "x"}', '{"choices": [{"message": "text"}]}'):
+            with MockOpenAI([{"raw": raw}]) as mock:
+                with self.assertRaises(sq.ModelError):
+                    sq.call_model({"model": "mock", "base_url": mock.base_url, "api_key_env": ""}, MSGS, [], stream=False)
+        with MockOpenAI([{"raw": "null"}]) as mock:
+            with self.assertRaises(sq.ModelError):
+                sq.call_model({"model": "mock", "base_url": mock.base_url, "api_key_env": ""}, MSGS, [], stream=True)
+
+    def test_truncated_response_is_an_error(self):
+        for stream in (True, False):
+            with MockOpenAI([{"content": "hello", "tool_calls": [], "cut": True}]) as mock:
+                with self.assertRaises(sq.ModelError):
+                    sq.call_model({"model": "mock", "base_url": mock.base_url, "api_key_env": ""}, MSGS, [], stream=stream)

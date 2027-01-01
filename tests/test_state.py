@@ -67,3 +67,18 @@ class StateTest(unittest.TestCase):
         self.assertEqual(messages[:3], OK)
         self.assertIn("transcript.json was invalid", messages[3]["content"])
         self.assertEqual(len(list((self.state.dir / "broken").iterdir())), 1)
+
+    def test_non_string_tool_call_id_is_invalid(self):
+        self.assertIsNotNone(sq.State.validate_transcript([{"role": "tool", "tool_call_id": {"a": 1}, "content": "x"}]))
+        self.state.init()
+        self.state.save_transcript(OK)
+        self.state.path("transcript.json").write_text('[{"role": "tool", "tool_call_id": {"a": 1}, "content": "x"}]', encoding="utf-8")
+        messages = self.state.load_checked(4)
+        self.assertEqual(messages[:3], OK)
+        self.assertIn("does not answer a tool call", messages[3]["content"])
+
+    def test_transcript_that_is_not_a_list_is_reported_as_such(self):
+        self.state.init()
+        self.state.path("transcript.json").write_text('{"role": "user"}', encoding="utf-8")
+        messages = self.state.load_checked(0)
+        self.assertIn("transcript is not a list", messages[0]["content"])

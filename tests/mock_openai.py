@@ -2,6 +2,10 @@
 
     with MockOpenAI([{"content": "hi", "tool_calls": []}]) as mock:
         ...  # mock.base_url, mock.requests, mock.auth
+
+A reply is {"content", "tool_calls": [{"name", "arguments"}], "status", "body",
+"side_effect", "raw", "cut"}: "raw" sends that body verbatim (JSON, or one SSE
+data line when the request asks for a stream); "cut" ends the response early.
 """
 import json
 import threading
@@ -24,8 +28,6 @@ def _chunks(message, usage):
 
 
 class MockOpenAI:
-    """replies: list of {"content", "tool_calls": [{"name", "arguments"}], "status", "body", "side_effect"}."""
-
     def __init__(self, replies):
         self.replies = list(replies)
         self.requests = []
@@ -47,6 +49,12 @@ class MockOpenAI:
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+
+            def _stream(self):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Connection", "close")
+                self.end_headers()
 
             def do_GET(self):
                 if self.path.endswith("/models"):
@@ -71,6 +79,17 @@ class MockOpenAI:
                     self._send(reply["status"], json.dumps({"error": {"message": reply.get("body", "boom")}}).encode())
                     outer.time_in_handler += time.perf_counter() - t0
                     return
+                if "raw" in reply:
+                    raw = reply["raw"].encode()
+                    if body.get("stream"):
+                        self._stream()
+                        self.wfile.write(b"data: " + raw + b"\n\n")
+                        self.wfile.flush()
+                        self.close_connection = True
+                    else:
+                        self._send(200, raw)
+                    outer.time_in_handler += time.perf_counter() - t0
+                    return
                 calls = [
                     {"id": f"call_{n}_{i}", "type": "function", "function": {"name": c["name"], "arguments": json.dumps(c.get("arguments") or {})}}
                     for i, c in enumerate(reply.get("tool_calls") or [])
@@ -78,19 +97,27 @@ class MockOpenAI:
                 message = {"role": "assistant", "content": reply.get("content"), "tool_calls": calls or None}
                 usage = {"prompt_tokens": reply.get("input", 100), "completion_tokens": reply.get("output", 10), "prompt_tokens_details": {"cached_tokens": 0}}
                 if body.get("stream"):
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/event-stream")
-                    self.send_header("Connection", "close")
-                    self.end_headers()
-                    for chunk in _chunks(message, usage):
+                    self._stream()
+                    chunks = list(_chunks(message, usage))
+                    for chunk in chunks[:1] if reply.get("cut") else chunks:
                         self.wfile.write(b"data: " + json.dumps(chunk).encode() + b"\n\n")
                         self.wfile.flush()
-                    self.wfile.write(b"data: [DONE]\n\n")
-                    self.wfile.flush()
+                    if not reply.get("cut"):
+                        self.wfile.write(b"data: [DONE]\n\n")
+                        self.wfile.flush()
                     self.close_connection = True
                 else:
-                    data = {"id": "x", "object": "chat.completion", "choices": [{"index": 0, "message": message, "finish_reason": "stop"}], "usage": usage}
-                    self._send(200, json.dumps(data).encode())
+                    data = json.dumps({"id": "x", "object": "chat.completion", "choices": [{"index": 0, "message": message, "finish_reason": "stop"}], "usage": usage}).encode()
+                    if reply.get("cut"):
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Length", str(len(data) * 2))
+                        self.end_headers()
+                        self.wfile.write(data[: len(data) // 2])
+                        self.wfile.flush()
+                        self.close_connection = True
+                    else:
+                        self._send(200, data)
                 outer.time_in_handler += time.perf_counter() - t0
 
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

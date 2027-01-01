@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>SmartQuick (SQ) — the harness is a file. The model writes it.</title>
+<meta name="description" content="SmartQuick is an agent harness in one Python file. Its whole state is plain files in .sq/, re-read before every turn, so the model can rewrite its own prompt, tools, transcript and loop while it works.">
+<meta name="theme-color" content="#f6f1e7">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SmartQuick (SQ)">
+<meta property="og:title" content="SmartQuick (SQ) — the harness is a file. The model writes it.">
+<meta property="og:description" content="An agent harness in one Python file whose state lives as plain files in .sq/, re-read before every turn, so the model rewrites its own harness while it works. Play a real trace.">
+<meta property="og:url" content="https://balanov.github.io/smartquick/">
+<meta property="og:image" content="https://opengraph.githubassets.com/1/Balanov/smartquick">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SmartQuick (SQ) — the harness is a file. The model writes it.">
+<meta name="twitter:description" content="An agent harness in one Python file whose state lives as plain files in .sq/, re-read before every turn. Play a real trace.">
+<meta name="twitter:image" content="https://opengraph.githubassets.com/1/Balanov/smartquick">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M5 14h20l7 8h27v32H5z' fill='%23d9541e'/%3E%3Cpath d='M5 22h54v2H5z' fill='%23b74314'/%3E%3C/svg%3E">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SmartQuick (SQ)","alternateName":"SQ","description":"An agent harness in one Python file whose whole session state lives as plain files in .sq/, re-read before every turn, so the model can rewrite its own system prompt, transcript, native tools and loop hooks while it works.","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","programmingLanguage":"Python","url":"https://balanov.github.io/smartquick/","sameAs":"https://github.com/Balanov/smartquick","license":"https://opensource.org/licenses/MIT","isAccessibleForFree":true,"author":{"@type":"Person","name":"Anton Balanov"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+<style>/*STYLES*/</style>
+<style>
+/* Landing page for SmartQuick (SQ). Colour and type tokens come from viewer.css. */
+html { scroll-behavior: smooth; }
+body.sql {
+  margin: 0;
+  background: var(--sq-paper);
+  color: var(--sq-ink);
+  font-family: var(--sq-font);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+body.sql code {
+  font-family: var(--sq-mono);
+  font-size: 0.88em;
+  background: rgba(28, 23, 18, 0.06);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+body.sql a { color: var(--sq-accent-deep); }
+body.sql :focus-visible { outline: 2px solid var(--sq-accent); outline-offset: 2px; border-radius: 4px; }
+.sql-wrap { max-width: 1240px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 40px); }
+.sql-skip { position: absolute; left: -9999px; top: 0; }
+.sql-skip:focus { left: 12px; top: 12px; background: var(--sq-surface); padding: 8px 12px; border-radius: 8px; z-index: 50; }
+
+/* top bar */
+.sql-top { position: sticky; top: 0; z-index: 30; background: rgba(246, 241, 231, 0.96); border-bottom: 1px solid var(--sq-rule); }
+.sql-top-in { display: flex; align-items: center; gap: 16px; height: 52px; }
+.sql-brand { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--sq-ink); }
+.sql-brand-mark { display: inline-flex; width: 22px; height: 22px; }
+.sql-brand-mark svg { width: 100%; height: 100%; display: block; }
+.sql-brand-name { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
+.sql-brand-sq { font-family: var(--sq-mono); font-size: 10px; font-weight: 700; color: var(--sq-accent-deep); background: var(--sq-accent-wash); border-radius: 4px; padding: 1px 5px; }
+.sql-nav { display: flex; gap: 2px; margin-left: 10px; }
+.sql-nav a { text-decoration: none; color: var(--sq-ink-soft); font-size: 14px; font-weight: 500; padding: 6px 10px; border-radius: 7px; }
+.sql-nav a:hover { color: var(--sq-ink); background: rgba(28, 23, 18, 0.05); }
+.sql-top-gh { margin-left: auto; text-decoration: none; color: var(--sq-ink); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; border: 1px solid var(--sq-rule-strong); border-radius: 9px; background: var(--sq-surface); white-space: nowrap; }
+.sql-top-gh:hover { border-color: var(--sq-ink-soft); color: var(--sq-ink); }
+
+/* hero */
+.sql-hero { padding: 12px 0 12px; }
+.sql-hero-in { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: clamp(20px, 4vw, 56px); align-items: center; }
+.sql-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--sq-accent-deep); margin: 0 0 7px; }
+.sql-h1 { margin: 0 0 10px; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1; letter-spacing: -0.03em; font-weight: 600; color: var(--sq-ink); }
+.sql-h1-b { display: block; color: var(--sq-accent); font-weight: 500; }
+.sql-hero-text { margin: 0 0 12px; font-size: 16px; line-height: 1.45; color: var(--sq-ink-soft); max-width: 62ch; }
+.sql-hero-text code { color: var(--sq-ink); }
+.sql-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 10px; }
+body.sql a.sql-btn { display: inline-flex; align-items: center; gap: 9px; background: var(--sq-accent); color: #fff; text-decoration: none; font-weight: 600; font-size: 15px; padding: 9px 19px 9px 16px; border-radius: 11px; border: 1px solid var(--sq-accent); transition: background-color 0.15s ease, border-color 0.15s ease; }
+body.sql a.sql-btn::before { content: ""; width: 0; height: 0; border-left: 9px solid currentColor; border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
+body.sql a.sql-btn:hover { background: var(--sq-accent-deep); border-color: var(--sq-accent-deep); }
+.sql-link { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; font-size: 15px; text-decoration: none; color: var(--sq-ink); padding: 8px 2px; border-bottom: 2px solid var(--sq-rule-strong); }
+.sql-link:hover { border-bottom-color: var(--sq-accent); color: var(--sq-accent-deep); }
+.sql-facts { margin: 0; font-size: 12.5px; color: var(--sq-ink-soft); letter-spacing: 0.01em; }
+
+/* the .sq folder card */
+.sql-manifest { background: var(--sq-surface); border: 1px solid var(--sq-rule-strong); border-radius: 14px; padding: 11px 15px 9px; box-shadow: var(--sq-shadow); min-width: 0; }
+.sql-manifest-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+.sql-manifest-dot { width: 10px; height: 10px; border-radius: 3px; background: var(--sq-accent); flex: none; }
+.sql-manifest-title { font-family: var(--sq-mono); font-size: 13px; font-weight: 700; }
+.sql-manifest-note { font-size: 11px; color: var(--sq-ink-soft); margin-left: auto; white-space: nowrap; }
+.sql-manifest-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.sql-manifest-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; min-width: 0; }
+body.sql .sql-manifest-list code { background: transparent; padding: 0; font-size: 12.5px; font-weight: 600; color: var(--sq-ink); }
+.sql-manifest-list li > span:last-child { grid-column: 2; font-size: 11.5px; line-height: 1.3; color: var(--sq-ink-soft); }
+.sql-manifest-foot { margin: 8px 0 0; padding-top: 7px; border-top: 1px dashed var(--sq-rule); font-size: 11.5px; color: var(--sq-ink-soft); }
+body.sql .sql-manifest-foot code { background: transparent; padding: 0; font-size: 11px; }
+.sql-k { font-family: var(--sq-mono); font-size: 10px; font-weight: 700; line-height: 1.5; padding: 1px 6px; border-radius: 4px; white-space: nowrap; text-transform: lowercase; }
+
+/* demo frame */
+#demo { scroll-margin-top: 60px; }
+.sql-demo { padding: 4px 0 8px; }
+.sql-demo-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 24px; margin-bottom: 6px; }
+.sql-demo-head .sql-eyebrow { margin: 0; }
+.sql-demo-hint { margin: 0; font-size: 13px; color: var(--sq-ink-soft); }
+.sql-frame { position: relative; background: var(--sq-surface); border: 1px solid var(--sq-rule-strong); border-radius: 16px; box-shadow: var(--sq-shadow); overflow: hidden; height: clamp(440px, calc(100vh - 404px), 680px); min-width: 0; }
+.sql-frame #sq-viewer { height: 100%; }
+.sql-noscript { margin: 0; padding: 22px 20px; font-size: 14px; line-height: 1.55; color: var(--sq-ink-soft); max-width: 62ch; }
+
+/* sections */
+.sql-sec { padding: clamp(44px, 6vw, 78px) 0 0; scroll-margin-top: 56px; }
+.sql-h2 { margin: 0 0 10px; font-size: clamp(1.6rem, 2.6vw, 2.2rem); line-height: 1.1; letter-spacing: -0.02em; font-weight: 600; }
+.sql-lede { margin: 0 0 22px; font-size: 17px; line-height: 1.55; color: var(--sq-ink-soft); max-width: 62ch; }
+
+/* what the model can rewrite */
+.sql-rewrite { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr); gap: clamp(18px, 3vw, 36px); align-items: start; }
+.sql-rewrite-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sql-rewrite-item { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 12px; align-items: start; background: var(--sq-surface); border: 1px solid var(--sq-rule); border-radius: 12px; padding: 13px 16px; }
+.sql-rewrite-item .sql-k { justify-self: start; margin-top: 2px; }
+.sql-rewrite-item h3 { margin: 0 0 3px; font-size: 15.5px; font-weight: 600; letter-spacing: -0.005em; }
+body.sql .sql-rewrite-item h3 code { font-size: 13px; background: transparent; padding: 0; color: var(--sq-accent-deep); }
+.sql-rewrite-item p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--sq-ink-soft); }
+.sql-decides { background: var(--sq-paper); border: 1px dashed var(--sq-rule-strong); border-radius: 14px; padding: 16px 18px 18px; }
+.sql-decides-title { margin: 0 0 10px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--sq-ink-soft); }
+.sql-decides-list { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.sql-decides-list dt { font-size: 14.5px; font-weight: 600; color: var(--sq-ink); }
+.sql-decides-list dd { margin: 1px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--sq-ink-soft); }
+.sql-decides-list > div + div { padding-top: 10px; border-top: 1px solid var(--sq-rule); }
+
+/* measured table (generated into the MEASURE placeholder) */
+.sql-measure { background: var(--sq-surface); border: 1px solid var(--sq-rule); border-radius: 14px; padding: 16px 18px 18px; }
+.sql-measure-meta { margin: 0 0 12px; font-size: 13px; color: var(--sq-ink-soft); }
+.sql-measure-meta strong { color: var(--sq-ink); font-weight: 600; }
+.sql-table-wrap { overflow-x: auto; }
+.sql-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sql-table th, .sql-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--sq-rule); vertical-align: top; }
+.sql-table thead th { font-size: 10.5px; font-weight: 700; letter-spacing: 0.13em; text-transform: uppercase; color: var(--sq-ink-soft); border-bottom: 1px solid var(--sq-rule-strong); white-space: nowrap; }
+.sql-table tbody th { font-weight: 600; font-size: 14px; }
+.sql-table td { font-family: var(--sq-mono); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sql-table td .sql-sub { display: block; font-size: 11.5px; color: var(--sq-ink-soft); white-space: normal; font-weight: 400; }
+.sql-table td:last-child, .sql-table thead th:last-child { text-align: right; }
+.sql-null { color: var(--sq-ink-soft); font-style: italic; font-family: var(--sq-font); }
+.sql-ratio { font-weight: 700; color: var(--sq-ink); }
+.sql-measure-link { margin: 12px 0 0; font-size: 13.5px; }
+.sql-measure-caveat { margin: 10px 0 0; font-size: 13.5px; color: var(--sq-ink-soft); max-width: 72ch; }
+.sql-notes { margin: 10px 0 0; padding: 0 0 0 18px; font-size: 12.5px; line-height: 1.5; color: var(--sq-ink-soft); display: flex; flex-direction: column; gap: 4px; }
+.sql-measure-missing .sql-missing-title { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: var(--sq-ink); }
+.sql-measure-missing p { margin: 0 0 6px; font-size: 14px; color: var(--sq-ink-soft); max-width: 68ch; }
+
+/* run it (generated into the SNIPPETS placeholder) */
+.sql-run-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.sql-card { background: var(--sq-surface); border: 1px solid var(--sq-rule); border-radius: 13px; padding: 14px 16px 15px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sql-card-title { margin: 0; font-size: 15.5px; font-weight: 600; }
+.sql-card-desc { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--sq-ink-soft); }
+.sql-snips { display: flex; flex-direction: column; gap: 8px; }
+.sql-snip { background: var(--sq-paper); border: 1px solid var(--sq-rule); border-radius: 9px; display: flex; align-items: stretch; min-width: 0; }
+.sql-snip pre { margin: 0; padding: 9px 10px; flex: 1 1 auto; min-width: 0; font-family: var(--sq-mono); font-size: 12px; line-height: 1.55; color: var(--sq-ink); }
+body.sql .sql-snip code { background: transparent; padding: 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sql-copy { flex: none; appearance: none; border: none; border-left: 1px solid var(--sq-rule); background: transparent; padding: 0 11px; font-family: var(--sq-font); font-weight: 600; font-size: 11.5px; color: var(--sq-ink-soft); cursor: pointer; border-radius: 0 8px 8px 0; white-space: nowrap; }
+.sql-copy:hover { color: var(--sq-ink); background: rgba(28, 23, 18, 0.04); }
+.sql-copy.is-done { color: var(--sq-ok); }
+.sql-copy.is-fail { color: var(--sq-warn); }
+.sql-run-note { margin: 12px 0 0; font-size: 13px; color: var(--sq-ink-soft); max-width: 74ch; }
+
+/* limits */
+.sql-limits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.sql-limits li { background: var(--sq-surface); border: 1px solid var(--sq-rule); border-left: 3px solid var(--sq-accent); border-radius: 10px; padding: 14px 16px 15px; }
+.sql-limits h3 { margin: 0 0 5px; font-size: 15.5px; font-weight: 600; }
+.sql-limits p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--sq-ink-soft); }
+
+/* footer */
+.sql-foot { margin-top: clamp(48px, 6vw, 84px); border-top: 1px solid var(--sq-rule); padding: 22px 0 34px; }
+.sql-foot-in { display: flex; flex-wrap: wrap; gap: 10px 30px; align-items: baseline; justify-content: space-between; }
+.sql-foot-by { margin: 0 0 2px; font-size: 15px; font-weight: 600; }
+.sql-foot-meta { margin: 0; font-size: 13px; color: var(--sq-ink-soft); }
+.sql-foot-meta a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.sql-foot-meta a:hover { color: var(--sq-accent-deep); }
+.sql-foot-credit { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--sq-ink-soft); max-width: 58ch; }
+.sql-foot-credit a { color: inherit; }
+
+/* responsive */
+@media (max-width: 960px) {
+  .sql-nav { display: none; }
+  .sql-hero-in { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .sql-rewrite { grid-template-columns: minmax(0, 1fr); }
+  .sql-run-grid { grid-template-columns: minmax(0, 1fr); }
+  .sql-limits { grid-template-columns: minmax(0, 1fr); }
+  .sql-frame { height: clamp(460px, 76vh, 640px); height: clamp(460px, 76dvh, 640px); }
+}
+@media (max-width: 600px) {
+  .sql-hero { padding: 16px 0 12px; }
+  .sql-h1 { font-size: clamp(1.95rem, 8.4vw, 2.5rem); }
+  .sql-hero-text { font-size: 15.5px; }
+  .sql-rewrite-item { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .sql-frame { border-radius: 13px; height: clamp(540px, 82vh, 680px); height: clamp(540px, 82dvh, 680px); }
+  .sql-top-in { height: 48px; }
+  .sql-manifest { padding: 12px 13px 10px; }
+  .sql-lede { font-size: 15.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  body.sql *, body.sql *::before, body.sql *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body class="sql">
+<a class="sql-skip" href="#demo">Skip to the trace</a>
+
+<header class="sql-top">
+  <div class="sql-wrap sql-top-in">
+    <a class="sql-brand" href="#top" aria-label="SmartQuick (SQ), back to top">
+      <span class="sql-brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M2 6.2c0-.66.54-1.2 1.2-1.2h5.6l2.4 2.6h8.6c.66 0 1.2.54 1.2 1.2V18c0 .66-.54 1.2-1.2 1.2H3.2c-.66 0-1.2-.54-1.2-1.2V6.2z" fill="#d9541e"/><path d="M2 8.6h20" stroke="#b74314" stroke-width="1.2"/></svg>
+      </span>
+      <span class="sql-brand-name">SmartQuick</span>
+      <span class="sql-brand-sq">SQ</span>
+    </a>
+    <nav class="sql-nav" aria-label="Sections">
+      <a href="#demo">Trace</a>
+      <a href="#rewrites">Rewrites</a>
+      <a href="#measured">Measured</a>
+      <a href="#run">Run it</a>
+    </nav>
+    <a class="sql-top-gh" href="https://github.com/Balanov/smartquick">GitHub <span aria-hidden="true">↗</span></a>
+  </div>
+</header>
+
+<main id="top">
+  <section class="sql-hero" aria-labelledby="hero-title">
+    <div class="sql-wrap sql-hero-in">
+      <div class="sql-hero-copy">
+        <p class="sql-eyebrow">SmartQuick (SQ) · one-file agent harness</p>
+        <h1 class="sql-h1" id="hero-title">The harness is a file.<span class="sql-h1-b">The model writes it.</span></h1>
+        <p class="sql-hero-text">SmartQuick is an agent harness in a single Python file. Everything it remembers lives as plain files in <code>.sq/</code>, re-read before every turn, so the model can rewrite its own prompt, tools and loop while it works.</p>
+        <div class="sql-cta">
+          <a class="sql-btn" id="sql-play-cta" href="#demo">Play the trace</a>
+          <a class="sql-link" href="https://github.com/Balanov/smartquick">GitHub <span aria-hidden="true">↗</span></a>
+        </div>
+        <p class="sql-facts">One Python file · standard library only · MIT · no telemetry</p>
+      </div>
+      <aside class="sql-manifest" aria-label="The .sq folder">
+        <div class="sql-manifest-head">
+          <span class="sql-manifest-dot" aria-hidden="true"></span>
+          <span class="sql-manifest-title">.sq/</span>
+          <span class="sql-manifest-note">re-read before every turn</span>
+        </div>
+        <ul class="sql-manifest-list">
+          <li><span class="sql-k sqv-k-prompt">prompt</span><code>prompt.md</code><span>the system prompt sent with the next turn</span></li>
+          <li><span class="sql-k sqv-k-transcript">transcript</span><code>transcript.json</code><span>the conversation the model sees next</span></li>
+          <li><span class="sql-k sqv-k-tool">tools</span><code>tools/*.py</code><span>each public function becomes a native tool</span></li>
+          <li><span class="sql-k sqv-k-loop">loop</span><code>loop.py</code><span>hooks: before_turn, after_tool, should_stop, meter</span></li>
+        </ul>
+        <p class="sql-manifest-foot">plus <code>checkpoints/</code>, <code>journal.jsonl</code>, <code>meter.json</code>, <code>config.json</code></p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="sql-demo" id="demo" aria-labelledby="demo-title">
+    <div class="sql-wrap">
+      <div class="sql-demo-head">
+        <h2 class="sql-eyebrow" id="demo-title">The trace — one run, event by event</h2>
+        <p class="sql-demo-hint">A real run of qwen3:14b on a local GPU. Press <strong>Play</strong> and watch the model write its own stop rule into <code>.sq/loop.py</code>: the first attempt is broken and rolled back, the second one is live.</p>
+      </div>
+      <div class="sql-frame">
+        <noscript>
+          <p class="sql-noscript">The trace viewer needs JavaScript to run. Everything else on this page — the text, the limits and the measured table — is plain HTML and reads fine without it.</p>
+        </noscript>
+        <div id="sq-viewer" class="sqv"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sql-sec" id="rewrites" aria-labelledby="rewrites-title">
+    <div class="sql-wrap">
+      <p class="sql-eyebrow">Self-rewriting</p>
+      <h2 class="sql-h2" id="rewrites-title">What the model can rewrite</h2>
+      <p class="sql-lede">Four things in <code>.sq/</code> are read again before every turn. The model edits them with the same tools it uses on your code.</p>
+      <div class="sql-rewrite">
+        <ul class="sql-rewrite-list">
+          <li class="sql-rewrite-item">
+            <span class="sql-k sqv-k-prompt">prompt</span>
+            <div>
+              <h3><code>prompt.md</code> — the system prompt</h3>
+              <p>The system message sent with the conversation on the next turn.</p>
+            </div>
+          </li>
+          <li class="sql-rewrite-item">
+            <span class="sql-k sqv-k-transcript">transcript</span>
+            <div>
+              <h3><code>transcript.json</code> — the conversation</h3>
+              <p>The message list in API format, one message per line — the model's edits are exactly what gets sent next.</p>
+            </div>
+          </li>
+          <li class="sql-rewrite-item">
+            <span class="sql-k sqv-k-tool">tools</span>
+            <div>
+              <h3><code>tools/*.py</code> — native tools</h3>
+              <p>Every public function in these files becomes a tool the model can call on the next turn.</p>
+            </div>
+          </li>
+          <li class="sql-rewrite-item">
+            <span class="sql-k sqv-k-loop">loop</span>
+            <div>
+              <h3><code>loop.py</code> — loop hooks</h3>
+              <p><code>before_turn</code>, <code>after_tool</code>, <code>should_stop</code> and <code>meter</code>, re-imported before every turn.</p>
+            </div>
+          </li>
+        </ul>
+        <aside class="sql-decides" aria-label="What the harness still decides">
+          <h3 class="sql-decides-title">What the harness still decides</h3>
+          <dl class="sql-decides-list">
+            <div>
+              <dt>The order of the loop</dt>
+              <dd>One model call, then its tool calls, then the next turn.</dd>
+            </div>
+            <div>
+              <dt>The meter</dt>
+              <dd>Tokens, context and cost, printed every turn by the harness.</dd>
+            </div>
+            <div>
+              <dt>Checkpoints</dt>
+              <dd>The working folder is snapshotted under <code>.sq/checkpoints/</code> so a bad turn can be rolled back.</dd>
+            </div>
+            <div>
+              <dt>Rollback of broken files</dt>
+              <dd>A file that fails to load is removed, kept in <code>.sq/broken/</code>, and the model is told why.</dd>
+            </div>
+          </dl>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <section class="sql-sec" id="measured" aria-labelledby="measured-title">
+    <div class="sql-wrap">
+      <p class="sql-eyebrow">Measured against FreeHand</p>
+      <h2 class="sql-h2" id="measured-title">Two harnesses, side by side</h2>
+      <p class="sql-lede">FreeHand is an agent harness from Microsoft Research. The table compares the things that can be counted — code, footprint, prefix, startup and per-turn overhead — and only those.</p>
+      <!--MEASURE-->
+    </div>
+  </section>
+
+  <section class="sql-sec" id="run" aria-labelledby="run-title">
+    <div class="sql-wrap">
+      <p class="sql-eyebrow">Run it</p>
+      <h2 class="sql-h2" id="run-title">One file, six ways in</h2>
+      <p class="sql-lede">Run SQ directly against any OpenAI-compatible endpoint, or hand it to the agent you already use as an MCP server.</p>
+      <!--SNIPPETS-->
+    </div>
+  </section>
+
+  <section class="sql-sec" id="limits" aria-labelledby="limits-title">
+    <div class="sql-wrap">
+      <p class="sql-eyebrow">Limits, stated plainly</p>
+      <h2 class="sql-h2" id="limits-title">What SQ does not do</h2>
+      <ul class="sql-limits">
+        <li>
+          <h3>No sandbox.</h3>
+          <p>Commands run as you, with your permissions. Use a container or a VM when you need isolation.</p>
+        </li>
+        <li>
+          <h3>Subscription agents keep their own prompt and transcript.</h3>
+          <p>In Claude Code, Codex, MCode and Cursor the host owns the system prompt and the conversation. There SQ gives them tools, hooks and checkpoints — not control of the prompt and the transcript.</p>
+        </li>
+        <li>
+          <h3>Late binding probably needs a strong model.</h3>
+          <p>The late-binding idea is expected to favour strong models; that is unmeasured here.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="sql-foot">
+  <div class="sql-wrap sql-foot-in">
+    <div>
+      <p class="sql-foot-by">By Anton Balanov</p>
+      <p class="sql-foot-meta">MIT licensed · <a href="https://github.com/Balanov/smartquick">github.com/Balanov/smartquick</a> · <a href="https://github.com/Balanov/smartquick/blob/main/measure/README.md">how the numbers were produced</a></p>
+    </div>
+    <p class="sql-foot-credit">Inspired by FreeHand (Microsoft Research, <a href="https://arxiv.org/abs/2612.02442">arXiv:2612.02442</a>, MIT). No FreeHand code is used.</p>
+  </div>
+</footer>
+
+<script type="application/json" id="trace">DATA_JSON</script>
+<script>/*APP*/</script>
+<script>
+/* Landing interactions: copy buttons and the "Play the trace" action. */
+(function () {
+  "use strict";
+
+  function legacyCopy(text) {
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "0";
+    area.style.left = "-9999px";
+    document.body.appendChild(area);
+    area.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+    document.body.removeChild(area);
+    return ok;
+  }
+
+  function copyText(text) {
+    return new Promise(function (resolve) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { resolve(true); }, function () { resolve(legacyCopy(text)); });
+      } else {
+        resolve(legacyCopy(text));
+      }
+    });
+  }
+
+  document.addEventListener("click", function (event) {
+    var btn = event.target && event.target.closest ? event.target.closest(".sql-copy") : null;
+    if (!btn) return;
+    var snip = btn.closest(".sql-snip");
+    var code = snip ? snip.querySelector("pre code") : null;
+    if (!code) return;
+    copyText(code.textContent).then(function (ok) {
+      var label = btn.querySelector(".sql-copy-label") || btn;
+      btn.classList.toggle("is-done", ok);
+      btn.classList.toggle("is-fail", !ok);
+      label.textContent = ok ? "Copied" : "Copy failed";
+      window.setTimeout(function () {
+        btn.classList.remove("is-done");
+        btn.classList.remove("is-fail");
+        label.textContent = "Copy";
+      }, 1600);
+    });
+  });
+
+  var cta = document.getElementById("sql-play-cta");
+  var viewer = document.getElementById("sq-viewer");
+  var demo = document.getElementById("demo");
+  if (cta && viewer && demo) {
+    cta.addEventListener("click", function (event) {
+      event.preventDefault();
+      if (demo.scrollIntoView) demo.scrollIntoView({ block: "start" });
+      if (typeof viewer.sqPlayFromStart === "function") viewer.sqPlayFromStart();
+    });
+  }
+})();
+</script>
+</body>
+</html>

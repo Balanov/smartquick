@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SmartQuike (SQ): the harness is a file.
+"""SmartQuick (SQ): the harness is a file.
 
 One file, standard library only. The session lives in .sq/ as plain files that
 are re-read before every turn, so the model can rewrite its own harness while
@@ -18,6 +18,7 @@ import argparse
 import copy
 import difflib
 import hashlib
+import http.client
 import importlib.util
 import inspect
 import json
@@ -30,6 +31,7 @@ import time
 import types
 import typing
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -64,19 +66,39 @@ This conversation is the file .sq/transcript.json, in API format, re-read before
 
 A meter line follows each turn. To finish, reply without a tool call and say what was produced and where."""
 
-DEFAULT_BASH = '''"""The only tool you start with. It is a file like any other: edit it."""
+DEFAULT_BASH = '''"""The only tool you start with. It is a file like any other: edit it.
+
+The command runs in bash when bash is installed (Git Bash on Windows); without
+bash it runs in the system shell.
+"""
 import locale
 import os
+import shutil
 import signal
 import subprocess
+import tempfile
 
 MAX_OUTPUT = 200_000  # characters
 
 
 def bash(command: str, timeout: int = 120) -> str:
-    """Run a shell command in the working directory. Returns its combined stdout and stderr."""
-    extra = {} if os.name == "nt" else {"start_new_session": True}
-    proc = subprocess.Popen(command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **extra)
+    """Run a bash command in the working directory. Returns its combined stdout and stderr."""
+    shell = _bash()
+    script = None
+    if shell and os.name == "nt":
+        # Windows quoting would mangle the command, so bash reads it from a file
+        handle, script = tempfile.mkstemp(suffix=".sh")
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\\n") as fh:
+            fh.write(command)
+        argv = [shell, script.replace("\\\\", "/")]  # MSYS bash drops backslashes in arguments
+    elif shell:
+        argv = [shell, "-c", command]
+    else:
+        argv = command
+    extra = {"shell": not shell}
+    if os.name != "nt":
+        extra["start_new_session"] = True
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **extra)
     try:
         out, _ = proc.communicate(timeout=timeout)
         tail = "" if proc.returncode == 0 else "\\n[exit %d]" % proc.returncode
@@ -84,10 +106,29 @@ def bash(command: str, timeout: int = 120) -> str:
         _kill(proc)
         out, _ = proc.communicate()
         tail = "\\n[timeout after %ds]" % timeout
+    finally:
+        if script:
+            os.unlink(script)
     text = _decode(out)
     if len(text) > MAX_OUTPUT:
         text = text[:MAX_OUTPUT] + "\\n[truncated at %d characters]" % MAX_OUTPUT
     return text + tail
+
+
+def _bash():
+    if os.name != "nt":
+        return shutil.which("bash")
+    # Git Bash only: the bash.exe alias of the Windows Store starts WSL, which is another system
+    candidates = []
+    git = shutil.which("git")
+    if git:
+        candidates.append(os.path.join(os.path.dirname(os.path.dirname(git)), "bin", "bash.exe"))
+    for variable, default in (("ProgramFiles", "C:\\\\Program Files"), ("ProgramFiles(x86)", "C:\\\\Program Files (x86)")):
+        candidates.append(os.path.join(os.environ.get(variable, default), "Git", "bin", "bash.exe"))
+    for candidate in candidates:
+        if os.path.exists(candidate):
+            return candidate
+    return None
 
 
 def _kill(proc):
@@ -154,6 +195,27 @@ def _short_error(exc: BaseException) -> str:
 
 def _safe(label: str) -> str:
     return "".join(c if c.isalnum() or c in "-_" else "-" for c in label)[:40] or "manual"
+
+
+def _broken_path(state, turn: int, rel: str) -> Path:
+    """A free name in .sq/broken/ for the attempt that failed."""
+    base = state.dir / "broken" / f"{turn:04d}-{rel.replace('/', '__')}"
+    path, n = base, 1
+    while path.exists():
+        n += 1
+        path = base.with_name(f"{base.name}.{n}")
+    return path
+
+
+def _public_url(url: str) -> str:
+    """The URL without embedded credentials, safe to write to the journal."""
+    parts = urllib.parse.urlsplit(url)
+    if not (parts.username or parts.password):
+        return url
+    host = parts.hostname or ""
+    if parts.port:
+        host += f":{parts.port}"
+    return urllib.parse.urlunsplit((parts.scheme, host, parts.path, parts.query, parts.fragment))
 
 
 def _parse_args(raw) -> dict | None:
@@ -266,7 +328,7 @@ class State:
                     pending.add(cid)
             elif role == "tool":
                 cid = m.get("tool_call_id")
-                if cid not in pending:
+                if not isinstance(cid, str) or cid not in pending:
                     return f"message {i}: tool result {cid!r} does not answer a tool call"
                 pending.discard(cid)
         if final and pending:
@@ -277,29 +339,36 @@ class State:
         """The transcript as the model left it. A broken edit is rolled back to
         the last working version, kept in broken/ and reported as a note.
         A transcript that does not exist yet is empty, not broken."""
-        if not self.path("transcript.json").exists():
+        path = self.path("transcript.json")
+        if not path.exists():
             return []
-        messages = self.load_transcript()
-        problem = "not valid JSON" if messages is None else self.validate_transcript(messages, final)
+        text = _read(path) or ""
+        try:
+            data = json.loads(text)
+        except ValueError:
+            problem = "not valid JSON"
+        else:
+            problem = "transcript is not a list" if not isinstance(data, list) else self.validate_transcript(data, final)
         if problem is None:
-            return messages
-        text = _read(self.path("transcript.json")) or ""
-        broken = self.dir / "broken" / f"{turn:04d}-transcript.json"
+            return data
+        broken = _broken_path(self, turn, "transcript.json")
         _write(broken, text)
-        if self.good is not None:
-            self.save_transcript(self.good)
+        if self.good is not None and self.validate_transcript(self.good, final) is None:
             messages = list(self.good)
             outcome = "rolled back to the last working version"
         else:
+            messages = []
+            outcome = "started a new transcript"
             last = self.last_checkpoint()
             source = self.dir / "checkpoints" / f"{last:04d}" / "transcript.json"
             if last and source.exists():
-                shutil.copy2(source, self.path("transcript.json"))
-                messages = self.load_transcript() or []
-                outcome = f"restored checkpoint {last:04d}"
-            else:
-                messages = []
-                outcome = "started a new transcript"
+                try:
+                    restored = json.loads(source.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    restored = None
+                if isinstance(restored, list) and self.validate_transcript(restored, final) is None:
+                    messages = restored
+                    outcome = f"restored checkpoint {last:04d}"
         note = f"{NOTE} transcript.json was invalid ({problem}); {outcome}. The broken file is in {STATE_DIR}/broken/{broken.name}"
         messages.append({"role": "user", "content": note})
         self.save_transcript(messages)
@@ -317,9 +386,23 @@ class State:
             journal.write("edit", turn, path="transcript.json", kind="transcript", action="changed", diff="", content="", delta=delta)
         self.good = copy.deepcopy(messages)
 
-    def append(self, message: dict, journal: Journal | None = None, turn: int = 0) -> None:
+    def append(self, message: dict, journal: Journal | None = None, turn: int = 0, ensure: dict | None = None) -> None:
+        """Append a message. ensure is a message that has to be there first: the
+        assistant message a tool result answers. If the model removed it from
+        the transcript (a reset, a compaction), it is put back, so what the
+        loop writes is always a valid transcript."""
         messages = self.load_checked(turn, journal)
         self.accept(messages, journal, turn)
+        if ensure is not None:
+            issued = {
+                call.get("id")
+                for m in messages
+                if isinstance(m, dict) and m.get("role") == "assistant"
+                for call in (m.get("tool_calls") or [])
+                if isinstance(call, dict)
+            }
+            if message.get("tool_call_id") not in issued:
+                messages.append(ensure)
         messages.append(message)
         self.save_transcript(messages)
 
@@ -342,8 +425,17 @@ class State:
         names = sorted(p.name for p in (self.dir / "checkpoints").glob("[0-9][0-9][0-9][0-9]") if p.is_dir())
         return int(names[-1]) if names else 0
 
+    def latest_checkpoint(self) -> str:
+        """Name of the most recent checkpoint directory, numbered or manual."""
+        pattern = r"[0-9]{4}|m-[0-9]+-[A-Za-z0-9_-]+"
+        found = [p for p in (self.dir / "checkpoints").iterdir() if p.is_dir() and re.fullmatch(pattern, p.name)]
+        newest = max(found, key=lambda p: (p.stat().st_mtime, p.name), default=None)
+        return newest.name if newest else ""
+
     def rollback(self, target) -> str:
         name = f"{target:04d}" if isinstance(target, int) else str(target)
+        if not re.fullmatch(r"[0-9]{4}|m-[0-9]+-[A-Za-z0-9_-]+", name):
+            raise ValueError(f"not a checkpoint name: {name}")
         src = self.dir / "checkpoints" / name
         if not src.is_dir():
             raise FileNotFoundError(f"no checkpoint {name}")
@@ -371,6 +463,21 @@ def load_config(state: State, opts: dict) -> dict:
         value = opts.get(key)
         if value not in (None, ""):
             cfg[key] = value
+    for key in ("model", "base_url", "api_key_env"):
+        if not isinstance(cfg.get(key), str):
+            cfg[key] = ""
+    try:
+        cfg["max_turns"] = max(1, int(cfg["max_turns"]))
+    except (TypeError, ValueError):
+        cfg["max_turns"] = DEFAULT_CONFIG["max_turns"]
+    try:
+        cfg["max_seconds"] = max(1.0, float(cfg["max_seconds"]))
+    except (TypeError, ValueError):
+        cfg["max_seconds"] = DEFAULT_CONFIG["max_seconds"]
+    if not isinstance(cfg.get("stream"), bool):
+        cfg["stream"] = bool(cfg.get("stream"))
+    if not isinstance(cfg.get("prices"), dict):
+        cfg["prices"] = {}
     _write(state.path("config.json"), json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
     return cfg
 
@@ -397,10 +504,21 @@ class Harness:
         self.hooks = hooks
         self.files = files
         self.sources = {path: _sha(text) for path, text in files.items()}
+        self.errors: list[str] = []
 
     def call(self, name: str, *args, default=None):
+        """Run a hook. A hook that raises is reported and replaced by the default:
+        code written by the model must not stop the loop."""
         hook = self.hooks.get(name)
-        return default if hook is None else hook(*args)
+        if hook is None:
+            return default
+        try:
+            return hook(*args)
+        except KeyboardInterrupt:
+            raise
+        except BaseException as exc:  # SystemExit from model-written code must not stop the loop
+            self.errors.append(f"{NOTE} hook {name} failed ({_short_error(exc)}); the default was used")
+            return default
 
 
 def _json_type(tp) -> dict:
@@ -473,7 +591,7 @@ def _quarantine(state: State, path: Path, kind: str, previous, journal, turn: in
     file is gone)."""
     rel = path.relative_to(state.dir).as_posix()
     text = _read(path) or ""
-    broken = state.dir / "broken" / f"{turn:04d}-{path.name}"
+    broken = _broken_path(state, turn, rel)
     _write(broken, text)
     old = previous.files.get(rel) if previous else None
     if old is not None:
@@ -511,7 +629,9 @@ def load_harness(state: State, previous: Harness | None, journal: Journal | None
         try:
             module = _import_module("sq_loop", loop)
             hooks = {name: getattr(module, name) for name in HOOKS if callable(getattr(module, name, None))}
-        except Exception as exc:
+        except KeyboardInterrupt:
+            raise
+        except BaseException as exc:
             text = _quarantine(state, loop, "loop", previous, journal, turn, notes, exc)
             if text is not None:
                 module = _import_module("sq_loop", loop)
@@ -528,11 +648,17 @@ def load_harness(state: State, previous: Harness | None, journal: Journal | None
             for tool in found:
                 if tool.name in tools:
                     raise ValueError(f"tool {tool.name} is already defined by another file")
-        except Exception as exc:
+        except KeyboardInterrupt:
+            raise
+        except BaseException as exc:
             text = _quarantine(state, path, "tool", previous, journal, turn, notes, exc)
             if text is None:
                 continue
-            found = [tool for tool in _tools_from(path) if tool.name not in tools]
+            loaded = _tools_from(path)
+            found = [tool for tool in loaded if tool.name not in tools]
+            for tool in loaded:
+                if tool.name in tools:
+                    notes.append(f"{NOTE} tool {tool.name} in {rel} is also defined by another file and was not loaded")
         for tool in found:
             tools[tool.name] = tool
         files[rel] = text
@@ -556,13 +682,15 @@ _call_counter = 0
 def _assistant(content, calls: list) -> dict:
     global _call_counter
     _call_counter += 1
+    if content is not None and not isinstance(content, str):
+        content = str(content)
     message = {"role": "assistant", "content": content or None}
     if calls:
         message["tool_calls"] = [
             {
-                "id": call.get("id") or f"call_{_call_counter}_{i}",
+                "id": str(call.get("id") or f"call_{_call_counter}_{i}"),
                 "type": "function",
-                "function": {"name": call.get("name") or "", "arguments": call.get("args") or ""},
+                "function": {"name": str(call.get("name") or ""), "arguments": call.get("args") if isinstance(call.get("args"), str) else json.dumps(call.get("args") or "")},
             }
             for i, call in enumerate(calls)
         ]
@@ -590,48 +718,68 @@ def _post(url: str, payload: dict, headers: dict, messages, stream: bool, on_tex
         raise ModelError(exc.code, body) from None
     except urllib.error.URLError as exc:
         raise ModelError(0, str(exc.reason)) from None
-    with response:
-        if not stream:
-            try:
+    try:
+        with response:
+            if not stream:
                 data = json.loads(response.read().decode("utf-8"))
-                raw = data["choices"][0]["message"]
-            except (ValueError, KeyError, IndexError) as exc:
-                raise ModelError(0, f"unexpected response: {exc}") from None
-            calls = [
-                {"id": c.get("id"), "name": (c.get("function") or {}).get("name"), "args": (c.get("function") or {}).get("arguments")}
-                for c in raw.get("tool_calls") or []
-            ]
-            return _assistant(raw.get("content"), calls), _usage(data.get("usage"), messages)
-        text, calls, usage = "", {}, None
-        for raw_line in response:
-            line = raw_line.decode("utf-8", "replace").strip()
-            if not line.startswith("data:"):
-                continue
-            chunk = line[5:].strip()
-            if chunk == "[DONE]":
-                break
-            try:
-                data = json.loads(chunk)
-            except ValueError:
-                continue
-            if data.get("error"):
-                raise ModelError(0, json.dumps(data["error"], ensure_ascii=False))
-            if data.get("usage"):
-                usage = data["usage"]
-            delta = (data.get("choices") or [{}])[0].get("delta") or {}
-            if delta.get("content"):
-                text += delta["content"]
-                if on_text:
-                    on_text(delta["content"])
-            for call in delta.get("tool_calls") or []:
-                slot = calls.setdefault(call.get("index", 0), {"id": "", "name": "", "args": ""})
-                if call.get("id"):
-                    slot["id"] = call["id"]
-                fn = call.get("function") or {}
-                slot["name"] += fn.get("name") or ""
-                slot["args"] += fn.get("arguments") or ""
-        ordered = [calls[i] for i in sorted(calls)]
-        return _assistant(text, ordered), _usage(usage, messages)
+                choices = data.get("choices") if isinstance(data, dict) else None
+                raw = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+                if not isinstance(raw, dict):
+                    raise ModelError(0, "unexpected response: no choices[0].message object")
+                calls = [
+                    {"id": c.get("id"), "name": (c.get("function") or {}).get("name"), "args": (c.get("function") or {}).get("arguments")}
+                    for c in raw.get("tool_calls") or []
+                    if isinstance(c, dict)
+                ]
+                return _assistant(raw.get("content"), calls), _usage(data.get("usage"), messages)
+            text, calls, usage = "", {}, None
+            finished = False
+            for raw_line in response:
+                line = raw_line.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                chunk = line[5:].strip()
+                if chunk == "[DONE]":
+                    finished = True
+                    break
+                try:
+                    data = json.loads(chunk)
+                except ValueError:
+                    continue
+                if not isinstance(data, dict):
+                    continue
+                if data.get("error"):
+                    raise ModelError(0, json.dumps(data["error"], ensure_ascii=False))
+                if data.get("usage"):
+                    usage = data["usage"]
+                choices = data.get("choices")
+                choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
+                if choice.get("finish_reason"):
+                    finished = True
+                delta = choice.get("delta")
+                if not isinstance(delta, dict):
+                    continue
+                if delta.get("content"):
+                    text += delta["content"]
+                    if on_text:
+                        on_text(delta["content"])
+                for call in delta.get("tool_calls") or []:
+                    if not isinstance(call, dict):
+                        continue
+                    slot = calls.setdefault(call.get("index", 0), {"id": "", "name": "", "args": ""})
+                    if call.get("id"):
+                        slot["id"] = call["id"]
+                    fn = call.get("function") or {}
+                    slot["name"] += fn.get("name") or ""
+                    slot["args"] += fn.get("arguments") or ""
+            if not finished:
+                raise ModelError(0, "the model stream ended before the reply was complete")
+            ordered = [calls[i] for i in sorted(calls)]
+            return _assistant(text, ordered), _usage(usage, messages)
+    except ModelError:
+        raise
+    except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
+        raise ModelError(0, f"unexpected response: {_short_error(exc)}") from None
 
 
 def call_model(cfg: dict, messages: list, tools: list, stream: bool = False, on_text=None):
@@ -663,7 +811,9 @@ def run_tool(harness: Harness, name: str, args: dict) -> str:
         return f"[error] no tool named {name}. Available: {', '.join(sorted(harness.tools)) or 'none'}"
     try:
         result = tool.fn(**args)
-    except Exception as exc:
+    except KeyboardInterrupt:
+        raise
+    except BaseException as exc:  # SystemExit from model-written code comes back as text
         return f"[error] {_short_error(exc)}"
     return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, default=str)
 
@@ -673,9 +823,18 @@ def run_tool(harness: Harness, name: str, args: dict) -> str:
 
 def _cost(cfg: dict, totals: dict) -> float:
     price = (cfg.get("prices") or {}).get(cfg["model"]) or {}
-    p_in = float(price.get("in", 0))
-    p_out = float(price.get("out", 0))
-    p_cached = float(price.get("cached", p_in))
+    if not isinstance(price, dict):
+        price = {}
+
+    def number(value, default=0.0):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+
+    p_in = number(price.get("in"))
+    p_out = number(price.get("out"))
+    p_cached = number(price.get("cached"), p_in)
     fresh = totals["input"] - totals["cached"]
     return (fresh * p_in + totals["cached"] * p_cached + totals["output"] * p_out) / 1_000_000
 
@@ -752,7 +911,7 @@ def run(task: str | None, workdir, opts: dict) -> dict:
     os.chdir(state.workdir)
     try:
         messages = state.load_checked(0, journal, final=True)
-        if task:
+        if task is not None:
             if not opts.get("continue"):
                 messages = []
             messages.append({"role": "user", "content": task})
@@ -760,15 +919,23 @@ def run(task: str | None, workdir, opts: dict) -> dict:
         elif not messages:
             raise SystemExit("nothing to do: pass a task, or --continue to resume the transcript")
         journal.write(
-            "start", 0, task=task or "", model=cfg["model"], base_url=cfg["base_url"], version=VERSION,
+            "start", 0, task=task or "", model=cfg["model"], base_url=_public_url(cfg["base_url"]), version=VERSION,
             python=platform.python_version(), platform=sys.platform, freeze=freeze,
         )
+        checkpoint_no = state.last_checkpoint()
 
         def reload_harness(previous):
             new, notes = load_harness(state, previous, journal, turn)
             for note in notes:
                 _note(state, note, journal, turn)
             return new
+
+        def hook(name, *args, default=None):
+            result = harness.call(name, *args, default=default)
+            for error in harness.errors:
+                _note(state, error, journal, turn)
+            harness.errors.clear()
+            return result
 
         harness = reload_harness(None) if freeze else None
 
@@ -780,7 +947,7 @@ def run(task: str | None, workdir, opts: dict) -> dict:
             if not freeze:
                 harness = reload_harness(harness)
             view = _view(turn, started, totals, cost, context, last_tool)
-            note = harness.call("before_turn", view)
+            note = hook("before_turn", view)
             if note:
                 _note(state, f"{NOTE} {note}", journal, turn)
             if not freeze:
@@ -805,8 +972,8 @@ def run(task: str | None, workdir, opts: dict) -> dict:
             t0 = time.time()
             try:
                 message, usage = call_model(cfg, request, [tool.schema for tool in harness.tools.values()], stream=bool(cfg["stream"]), on_text=emit)
-            except ModelError as exc:
-                journal.write("note", turn, text=str(exc))
+            except Exception as exc:  # any transport or shape failure ends the run as api_error
+                journal.write("note", turn, text=f"{NOTE} {exc}")
                 _trace(quiet, f"{NOTE} {exc}")
                 reason = "api_error"
                 break
@@ -826,8 +993,8 @@ def run(task: str | None, workdir, opts: dict) -> dict:
             )
 
             if not calls:
-                verdict = harness.call("should_stop", _view(turn, started, totals, cost, context, last_tool), default=True)
-                if verdict is True:
+                verdict = hook("should_stop", _view(turn, started, totals, cost, context, last_tool), default=True)
+                if verdict is True or (not isinstance(verdict, (bool, str)) and bool(verdict)):
                     reason = "stop"
                     answer = message.get("content") or ""
                     break
@@ -841,18 +1008,20 @@ def run(task: str | None, workdir, opts: dict) -> dict:
                 t1 = time.time()
                 out = f"[error] arguments are not valid JSON: {raw[:200]}" if args is None else run_tool(harness, name, args)
                 _trace(quiet, f"  {name}({_compact(args if args is not None else raw)})")
-                state.append({"role": "tool", "tool_call_id": call["id"], "content": out}, journal, turn)
+                state.append({"role": "tool", "tool_call_id": call["id"], "content": out}, journal, turn, ensure=message)
                 journal.write(
                     "tool", turn, name=name, args=args if args is not None else raw, result=out[:4000],
                     truncated=len(out) > 4000, ms=int((time.time() - t1) * 1000), error=out.startswith("[error]"),
                 )
                 last_tool = {"name": name, "args": args, "result": out}
-                note = harness.call("after_tool", _view(turn, started, totals, cost, context, last_tool), name, args, out)
+                note = hook("after_tool", _view(turn, started, totals, cost, context, last_tool), name, args, out)
                 if note:
                     _note(state, f"{NOTE} {note}", journal, turn)
 
             view = _view(turn, started, totals, cost, context, last_tool)
-            line = harness.call("meter", view, default=_meter_line(view))
+            line = hook("meter", view, default=_meter_line(view))
+            if line is not None and not isinstance(line, str):
+                line = str(line)
             if line:
                 state.append({"role": "user", "content": line}, journal, turn)
             meter = {
@@ -867,8 +1036,12 @@ def run(task: str | None, workdir, opts: dict) -> dict:
                 _record_edits(journal, turn, harness, new_harness)
                 harness = new_harness
             state.accept(state.load_checked(turn, journal, final=True), journal, turn)
-            state.checkpoint(turn)
-            journal.write("checkpoint", turn, dir=f"checkpoints/{turn:04d}")
+            checkpoint_no += 1
+            state.checkpoint(checkpoint_no)
+            journal.write("checkpoint", turn, dir=f"checkpoints/{checkpoint_no:04d}")
+    except BaseException:
+        reason = "error"
+        raise
     finally:
         elapsed = round(time.time() - started, 1)
         journal.write("end", turn, reason=reason, turns=turn, elapsed_s=elapsed)
@@ -881,7 +1054,7 @@ def run(task: str | None, workdir, opts: dict) -> dict:
 
 
 SQ_TOOLS = [
-    {"name": "sq_state", "description": "Show the SmartQuike harness: files in .sq/ with sizes, native tools, hooks and the last meter line.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "sq_state", "description": "Show the SmartQuick harness: files in .sq/ with sizes, native tools, hooks and the last meter line.", "inputSchema": {"type": "object", "properties": {}}},
     {"name": "sq_read", "description": "Read a file of the harness: prompt.md, loop.py, tools/*.py, notes/*.md, transcript.json, meter.json, or the tail of journal.jsonl.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
     {"name": "sq_write", "description": "Write a file of the harness (prompt.md, loop.py, tools/*.py, notes/*.md) and reload it. Every public function in tools/*.py becomes a native tool. A file that fails to load is rolled back and the error is returned.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}},
     {"name": "sq_check", "description": "Reload the harness and report files that fail to load.", "inputSchema": {"type": "object", "properties": {}}},
@@ -948,7 +1121,7 @@ class MCP:
         return dynamic + SQ_TOOLS
 
     def summary(self) -> str:
-        lines = [f"SmartQuike {VERSION} · {self.state.dir}"]
+        lines = [f"SmartQuick {VERSION} · {self.state.dir}"]
         for path, text in sorted(self.harness.files.items()):
             lines.append(f"  {path:24} {len(text.encode('utf-8')):>7} bytes")
         lines.append("tools: " + (", ".join(sorted(self.harness.tools)) or "none"))
@@ -966,7 +1139,8 @@ class MCP:
             return "\n".join(text.splitlines()[-50:])
         return text
 
-    def call(self, name: str, args: dict) -> str:
+    def call(self, name: str, args: dict) -> tuple[str, bool]:
+        """Run a tool or a built-in. Returns (text, failed)."""
         if not isinstance(args, dict):
             args = {}
         handler = getattr(self, "do_" + name, None) if name.startswith("sq_") else None
@@ -978,12 +1152,15 @@ class MCP:
             out = run_tool(self.harness, name, args)
             self.last_tool = {"name": name, "args": args, "result": out}
             note = self.harness.call("after_tool", self._view(), name, args, out)
+            self.pending.extend(self.harness.errors)
+            self.harness.errors.clear()
             if note:
                 out += f"\n{NOTE} {note}"
+        failed = out.startswith("[error]")
         if self.pending:
             out = "\n".join(self.pending) + "\n" + out
             self.pending = []
-        return out
+        return out, failed
 
     # built-ins
 
@@ -1023,7 +1200,9 @@ class MCP:
         return f"checkpoint {dest.name}"
 
     def do_sq_rollback(self, args: dict) -> str:
-        target = str(args.get("turn") or "").strip() or self.state.last_checkpoint()
+        target = str(args.get("turn") or "").strip() or self.state.latest_checkpoint()
+        if not target:
+            return "[error] no checkpoint to restore"
         try:
             name = self.state.rollback(int(target) if target.isdigit() else target)
         except (FileNotFoundError, ValueError) as exc:
@@ -1043,20 +1222,22 @@ class MCP:
     # JSON-RPC
 
     def handle(self, method: str, params: dict) -> dict:
+        if not isinstance(params, dict):
+            raise _InvalidParams("params must be an object")
         if method == "initialize":
             wanted = params.get("protocolVersion")
             return {
                 "protocolVersion": wanted if wanted in MCP_VERSIONS else MCP_VERSIONS[-1],
                 "capabilities": {"tools": {"listChanged": True}, "resources": {"subscribe": False, "listChanged": False}},
-                "serverInfo": {"name": "smartquike", "version": VERSION},
+                "serverInfo": {"name": "smartquick", "version": VERSION},
             }
         if method == "ping":
             return {}
         if method == "tools/list":
             return {"tools": self.tools()}
         if method == "tools/call":
-            text = self.call(str(params.get("name") or ""), params.get("arguments") or {})
-            return {"content": [{"type": "text", "text": text}], "isError": text.startswith("[error]")}
+            text, failed = self.call(str(params.get("name") or ""), params.get("arguments") or {})
+            return {"content": [{"type": "text", "text": text}], "isError": failed}
         if method == "resources/list":
             return {"resources": [{"uri": u, "name": n or "tools", "mimeType": m, "description": d} for u, n, m, d in RESOURCES]}
         if method == "resources/read":
@@ -1064,25 +1245,39 @@ class MCP:
             for u, n, m, _ in RESOURCES:
                 if u == uri:
                     return {"contents": [{"uri": u, "mimeType": m, "text": self.resource(n)}]}
-            raise KeyError(uri)
+            raise _NotFound(uri)
         raise KeyError(method)
+
+
+class _InvalidParams(Exception):
+    pass
+
+
+class _NotFound(Exception):
+    pass
 
 
 def mcp_server(workdir) -> None:
     """JSON-RPC 2.0 over stdin/stdout, one JSON object per line."""
-    server = MCP(workdir)
     proto = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8", newline="\n")
-    sys.stdout = sys.stderr  # a tool that prints must not corrupt the protocol
+    try:
+        sys.stdout.flush()
+        os.dup2(sys.stderr.fileno(), 1)  # fd 1 is stderr now: prints, os.write(1) and child processes cannot corrupt the protocol
+    except (OSError, ValueError, AttributeError):
+        pass
+    sys.stdout = sys.stderr
+    server = MCP(workdir)
+    stdin = sys.stdin.buffer
 
     def send(obj: dict) -> None:
         proto.write(json.dumps(obj, ensure_ascii=False) + "\n")
         proto.flush()
 
     while True:
-        line = sys.stdin.readline()
-        if not line:
+        raw = stdin.readline()
+        if not raw:
             break
-        line = line.strip()
+        line = raw.decode("utf-8", "replace").strip()
         if not line:
             continue
         try:
@@ -1090,17 +1285,28 @@ def mcp_server(workdir) -> None:
         except ValueError:
             send({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}})
             continue
+        if not isinstance(msg, dict):
+            send({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}})
+            continue
         mid = msg.get("id")
         if mid is None:
             continue  # a notification from the client
         try:
             reply = {"jsonrpc": "2.0", "id": mid, "result": server.handle(msg.get("method") or "", msg.get("params") or {})}
+        except _InvalidParams as exc:
+            reply = {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": str(exc)}}
+        except _NotFound as exc:
+            reply = {"jsonrpc": "2.0", "id": mid, "error": {"code": -32002, "message": f"not found: {exc}"}}
         except KeyError as exc:
-            reply = {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"not found: {exc}"}}
+            reply = {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"method not found: {exc}"}}
         except Exception as exc:
             reply = {"jsonrpc": "2.0", "id": mid, "error": {"code": -32603, "message": _short_error(exc)}}
         send(reply)
-        signature = server.reload()
+        try:
+            signature = server.reload()
+        except Exception as exc:
+            server.pending.append(f"{NOTE} reload failed ({_short_error(exc)})")
+            continue
         if signature != server.signature:
             server.signature = signature
             send({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
@@ -1109,30 +1315,45 @@ def mcp_server(workdir) -> None:
 # ---------------------------------------------------------------- CLI
 
 
-def trace(journal_path, out_path) -> None:
-    """Inline viewer/ and a journal into one standalone HTML file."""
+def trace(journal_path, out_path) -> tuple[int, int]:
+    """Inline viewer/ and a journal into one standalone HTML file. Returns
+    (events, unreadable lines). The journal is inserted last, so nothing in it
+    can be mistaken for a placeholder."""
     viewer = Path(__file__).resolve().parent / "viewer"
-    html = (viewer / "index.html").read_text(encoding="utf-8")
-    events = [json.loads(line) for line in Path(journal_path).read_text(encoding="utf-8").splitlines() if line.strip()]
-    data = json.dumps(events, ensure_ascii=False).replace("</", "<\\/")
-    for marker, text in (
-        ("DATA_JSON", data),
-        ("/*STYLES*/", (viewer / "viewer.css").read_text(encoding="utf-8")),
-        ("/*APP*/", (viewer / "viewer.js").read_text(encoding="utf-8")),
-    ):
-        if marker not in html:
+    try:
+        html = (viewer / "index.html").read_text(encoding="utf-8")
+        css = (viewer / "viewer.css").read_text(encoding="utf-8")
+        js = (viewer / "viewer.js").read_text(encoding="utf-8")
+        lines = Path(journal_path).read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise SystemExit(f"cannot read {exc.filename}: {exc.strerror}") from None
+    if "DATA_JSON" not in html:
+        raise SystemExit("viewer/index.html has no placeholder DATA_JSON")
+    head, tail = html.split("DATA_JSON", 1)
+    for marker, text in (("/*STYLES*/", css), ("/*APP*/", js)):
+        if marker not in head and marker not in tail:
             raise SystemExit(f"viewer/index.html has no placeholder {marker}")
-        html = html.replace(marker, text)
-    _write(Path(out_path), html)
+        head, tail = head.replace(marker, text, 1), tail.replace(marker, text, 1)
+    events, unreadable = [], 0
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            events.append(json.loads(line))
+        except ValueError:
+            unreadable += 1
+    data = json.dumps(events, ensure_ascii=False).replace("</", "<\\/")
+    _write(Path(out_path), head + data + tail)
+    return len(events), unreadable
 
 
 def _snippet(agent: str) -> str:
     sq = str(Path(__file__).resolve())
     if agent == "claude":
-        return f'claude mcp add smartquike -- python "{sq}" mcp'
+        return f'claude mcp add smartquick -- python "{sq}" mcp'
     if agent == "codex":
-        return f'codex mcp add smartquike -- python "{sq}" mcp'
-    return json.dumps({"mcpServers": {"smartquike": {"command": "python", "args": [sq, "mcp"]}}}, indent=2)
+        return f'codex mcp add smartquick -- python "{sq}" mcp'
+    return json.dumps({"mcpServers": {"smartquick": {"command": "python", "args": [sq, "mcp"]}}}, indent=2)
 
 
 def cmd_doctor(args) -> int:
@@ -1142,13 +1363,13 @@ def cmd_doctor(args) -> int:
     harness, notes = load_harness(state, None)
     key_env = cfg.get("api_key_env") or ""
     key = os.environ.get(key_env) if key_env else ""
-    print(f"SmartQuike {VERSION} · Python {platform.python_version()} · {sys.platform}")
+    print(f"SmartQuick {VERSION} · Python {platform.python_version()} · {sys.platform}")
     print(f"state: {state.dir}")
     print(f"tools: {', '.join(sorted(harness.tools)) or 'none'}")
     print(f"hooks: {', '.join(sorted(harness.hooks)) or 'none'}")
     for note in notes:
         print(note)
-    print(f"model: {cfg['model'] or '(not set)'} · base_url: {cfg['base_url']}")
+    print(f"model: {cfg['model'] or '(not set)'} · base_url: {_public_url(cfg['base_url'])}")
     if key_env:
         print(f"api key: {key_env} {'set' if key else 'NOT SET'}")
     url = cfg["base_url"].rstrip("/") + "/models"
@@ -1167,8 +1388,8 @@ def cmd_doctor(args) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="sq.py", description="SmartQuike (SQ): the harness is a file.")
-    parser.add_argument("--version", action="version", version=f"SmartQuike {VERSION}")
+    parser = argparse.ArgumentParser(prog="sq.py", description="SmartQuick (SQ): the harness is a file.")
+    parser.add_argument("--version", action="version", version=f"SmartQuick {VERSION}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("run", help="run the loop on a task")
@@ -1221,8 +1442,8 @@ def main(argv=None) -> int:
         mcp_server(args.workdir)
         return 0
     if args.command == "trace":
-        trace(args.journal, args.out)
-        print(f"wrote {args.out}")
+        count, unreadable = trace(args.journal, args.out)
+        print(f"wrote {args.out}: {count} events" + (f", {unreadable} unreadable lines skipped" if unreadable else ""))
         return 0
     if args.command == "rollback":
         state = State(args.workdir)

@@ -23,7 +23,7 @@ class CliTest(unittest.TestCase):
     def test_version(self):
         result = self.cli("--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("SmartQuike", result.stdout)
+        self.assertIn("SmartQuick", result.stdout)
 
     def test_doctor_lists_models(self):
         with MockOpenAI([]) as mock:
@@ -48,6 +48,6 @@ class CliTest(unittest.TestCase):
         self.assertEqual(sq.State(self.tmp.name).load_transcript(), [{"role": "user", "content": "one"}])
 
     def test_install_snippets(self):
-        self.assertIn("claude mcp add smartquike", self.cli("install", "--agent", "claude").stdout)
-        self.assertIn("codex mcp add smartquike", self.cli("install", "--agent", "codex").stdout)
+        self.assertIn("claude mcp add smartquick", self.cli("install", "--agent", "claude").stdout)
+        self.assertIn("codex mcp add smartquick", self.cli("install", "--agent", "codex").stdout)
         self.assertIn('"mcpServers"', self.cli("install", "--agent", "mcode").stdout)
