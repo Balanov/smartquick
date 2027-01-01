@@ -1,10 +1,12 @@
 # SmartQuick (SQ)
 
+<a href="https://raw.githubusercontent.com/Balanov/smartquick/main/docs/readme/header.svg"><img width="100%" src="https://raw.githubusercontent.com/Balanov/smartquick/main/docs/readme/header.svg" alt="SmartQuick: the harness is a file. The model writes its own harness. Prompt, transcript, tools, hooks, skills and MCP servers are files, re-read before every turn. Three ways to run it: API, MCode and local models."></a>
+
 **The harness is a file. The model writes it.**
 
 SmartQuick is an agent harness in one Python file with no dependencies. The whole session — system prompt, transcript, native tools and loop hooks — lives as plain files in `.sq/` and is re-read before every turn, so the model can rewrite its own harness while it works. FreeHand (Microsoft Research) lets the model edit only its transcript and freezes the prompt and the tools at start. SmartQuick binds all of it late, inside the task.
 
-**[Play a recorded run](https://balanov.github.io/smartquick/)** · [The idea](#the-idea) · [Subscription agents](#subscription-agents-claude-code-codex-mcode) · [Measured against FreeHand](#measured-against-freehand) · [Limits](#limits)
+**[Play a recorded run](https://balanov.github.io/smartquick/)** · [The idea](#the-idea) · [Skills and MCP servers](#skills-and-mcp-servers) · [Subscription agents](#subscription-agents-claude-code-codex-mcode) · [Measured against FreeHand](#measured-against-freehand) · [Limits](#limits)
 
 By [Anton Balanov](https://github.com/Balanov/) · MIT · Python 3.10+ · No dependencies, no telemetry, no install script.
 
@@ -39,6 +41,8 @@ SmartQuick takes the same rule one step further: nothing in the harness is froze
 
 Because the harness is a file, it is also portable. The same `.sq/` directory can be served over MCP to a subscription agent, which then gets the tools and hooks the previous agent wrote, reloaded when the file changes.
 
+<a href="https://raw.githubusercontent.com/Balanov/smartquick/main/docs/readme/architecture.svg"><img width="100%" src="https://raw.githubusercontent.com/Balanov/smartquick/main/docs/readme/architecture.svg" alt="Architecture: three ways to run SmartQuick — an OpenAI-compatible API, MCode over MCP, or local models in Ollama or LM Studio — all sharing one .sq/ folder with prompt.md, transcript.json, tools, loop.py, skills and mcp.json, re-read before every turn while the model edits them."></a>
+
 ## What the model can rewrite
 
 | File | What it is | What an edit does |
@@ -56,11 +60,26 @@ A file that fails to load, a hook that raises and a transcript that is no longer
 
 The order of a turn (read the files, call the model, run the tools, append the results, meter, checkpoint), the transport (one POST to `/chat/completions`), the rollback of broken edits, the limits (`--max-turns`, `--max-seconds`) and the text of the task.
 
+## Skills and MCP servers
+
+Two more parts of the harness are plain files in `.sq/`, and the agent reaches them through two ordinary tools.
+
+| File | What it is | Tool |
+|---|---|---|
+| `.sq/skills/<name>/SKILL.md` | instructions for a kind of task, with a `description` in the front matter | `skill()` lists them, `skill(query="...")` searches, `skill(name="...")` reads one in full |
+| `.sq/mcp.json` | stdio MCP servers: `{"servers": {"<name>": {"command": "...", "args": [...]}}}` | `mcp_tools(server="...")` lists the tools of a server, `mcp_call(server, tool, arguments_json)` calls one |
+
+`python sq.py extend` writes those two tools into `.sq/tools/`. With `--profile <dir>` it also imports, from an agent profile, the skills of plugins that ship a permissive license (MIT, Apache-2.0, BSD, ISC, CC0, Unlicense) and their stdio MCP servers; `--own` adds the profile's own skills and `--dry-run` writes nothing. The plugin's license file is copied next to each of its skills. A server starts on first use and stops when the harness exits.
+
 ## Subscription agents: Claude Code, Codex, MCode
 
-`python sq.py mcp` serves the same `.sq/` directory over MCP (stdio). The agent gets every function in `.sq/tools/*.py` as a native tool, plus `sq_state`, `sq_read`, `sq_write`, `sq_check`, `sq_checkpoint`, `sq_rollback`, `sq_call` and `sq_meter`.
+`python sq.py mcp` serves the same `.sq/` directory over MCP (stdio). The agent gets every function in `.sq/tools/*.py` as a native tool, plus `sq_state`, `sq_read`, `sq_write`, `sq_check`, `sq_checkpoint`, `sq_rollback`, `sq_call`, `sq_meter` and `sq_reload`.
 
 The server reloads a tool file as soon as it changes and sends `tools/list_changed`. A client that does not refresh its tool list on that notification can still call a new tool at once through `sq_call`, or see it as a first-class tool after a restart.
+
+`sq_reload` runs the unit tests next to `sq.py` and, if they pass, rebuilds the server from the code on disk: `sq.py` is loaded again and the tools and hooks are re-read, in the same process, so the connection stays open. If a test fails, the running harness stays as it is and the test output comes back. This is how an agent that edited `sq.py` itself picks up its own change.
+
+Tools are ordinary files, so a project adds its own. This repository's `.sq/tools/project.py` gives the agent `run_tests`, `measure` and `pilot`: run the unit tests, re-measure SmartQuick against FreeHand, summarize the pilot runs.
 
 ```sh
 python sq.py install --agent claude   # claude mcp add smartquick -- python "/path/sq.py" mcp
@@ -103,10 +122,11 @@ Notes on the table. FreeHand bytes are the unpacked wheel (package, web assets a
 
 ```sh
 python -m unittest discover -s tests -v
+python sq.py selftest                               # the same tests, run by sq.py itself
 ```
 
-The tests run the loop against a scripted OpenAI-compatible server and check the claims above: a tool written by the model is native on the next turn, a prompt edit is picked up, a `should_stop` hook keeps the loop running, a broken tool, a failing hook and an invalid transcript are rolled back and reported, `--freeze` ignores new tools, and the MCP bridge gives a stdio client the same harness.
+The tests run the loop against a scripted OpenAI-compatible server and check the claims above: a tool written by the model is native on the next turn, a prompt edit is picked up, a `should_stop` hook keeps the loop running, a broken tool, a failing hook and an invalid transcript are rolled back and reported, `--freeze` ignores new tools, and the MCP bridge gives a stdio client the same harness. `tests/test_reload.py` checks that `sq_reload` picks up an edited `sq.py` only when the tests pass.
 
 ## Credits
 
-Inspired by FreeHand: Zeng et al., *Freehand: The Bitter Lesson Comes to Agent Harnesses*, [arXiv:2612.02442](https://arxiv.org/abs/2612.02442), MIT. No FreeHand code is used; the default prompts were written for SmartQuick. The pilot under `bench/` uses FreeHand's system prompt for its arm A, under the MIT license, with attribution (`bench/prompts/FREEHAND-NOTICE.md`).
+Inspired by FreeHand: Zeng et al., *Freehand: The Bitter Lesson Comes to Agent Harnesses*, [arXiv:2612.02442](https://arxiv.org/abs/2612.02442), MIT. No FreeHand code is used; the default prompts were written for SmartQuick. The pilot under `bench/` uses FreeHand's system prompt for its arm A, under the MIT license, with attribution (`bench/prompts/FREEHAND-NOTICE.md`). The README pictures are generated by `docs/readme/build.py` from Outfit and JetBrains Mono (SIL Open Font License 1.1, licence texts in `docs/readme/fonts/`), with every letter converted to an outline.

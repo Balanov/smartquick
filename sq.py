@@ -7,6 +7,8 @@ it works: prompt.md, transcript.json, tools/*.py, loop.py.
 
     python sq.py run "fix the failing test" --model qwen3:14b
     python sq.py mcp                 # the same .sq/ for Claude Code, Codex, MCode, Cursor
+    python sq.py extend               # add the skill and MCP tools; --profile imports an agent profile
+    python sq.py selftest             # run the unit tests that ship next to sq.py
     python sq.py trace .sq/journal.jsonl -o trace.html
     python sq.py doctor
 
