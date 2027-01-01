@@ -122,6 +122,7 @@ body.sql .sql-rewrite-item h3 code { font-size: 13px; background: transparent; p
 .sql-decides-list dt { font-size: 14.5px; font-weight: 600; color: var(--sq-ink); }
 .sql-decides-list dd { margin: 1px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--sq-ink-soft); }
 .sql-decides-list > div + div { padding-top: 10px; border-top: 1px solid var(--sq-rule); }
+.sql-rewrite-more { margin: 18px 0 0; }
 
 /* measured table (generated into the MEASURE placeholder) */
 .sql-measure { background: var(--sq-surface); border: 1px solid var(--sq-rule); border-radius: 14px; padding: 16px 18px 18px; }
@@ -245,6 +246,8 @@ body.sql .sql-snip code { background: transparent; padding: 0; font-size: 12px; 
           <li><span class="sql-k sqv-k-transcript">transcript</span><code>transcript.json</code><span>the conversation the model sees next</span></li>
           <li><span class="sql-k sqv-k-tool">tools</span><code>tools/*.py</code><span>each public function becomes a native tool</span></li>
           <li><span class="sql-k sqv-k-loop">loop</span><code>loop.py</code><span>hooks: before_turn, after_tool, should_stop, meter</span></li>
+          <li><span class="sql-k sqv-k-tool">skills</span><code>skills/*/SKILL.md</code><span>instructions for a kind of task, read on demand</span></li>
+          <li><span class="sql-k sqv-k-prompt">mcp</span><code>mcp.json</code><span>stdio MCP servers the agent can call</span></li>
         </ul>
         <p class="sql-manifest-foot">plus <code>checkpoints/</code>, <code>journal.jsonl</code>, <code>meter.json</code>, <code>config.json</code></p>
       </aside>
@@ -324,6 +327,7 @@ body.sql .sql-snip code { background: transparent; padding: 0; font-size: 12px; 
           </dl>
         </aside>
       </div>
+      <p class="sql-lede sql-rewrite-more">Two more are plain files the agent reaches through tools: <code>skills/&lt;name&gt;/SKILL.md</code>, read with <code>skill</code>, and <code>mcp.json</code>, whose servers are listed with <code>mcp_tools</code> and called with <code>mcp_call</code>. <code>python sq.py extend</code> writes those tools and can import skills and MCP servers from your agent profile.</p>
     </div>
   </section>
 
@@ -340,7 +344,7 @@ body.sql .sql-snip code { background: transparent; padding: 0; font-size: 12px; 
     <div class="sql-wrap">
       <p class="sql-eyebrow">Run it</p>
       <h2 class="sql-h2" id="run-title">One file, six ways in</h2>
-      <p class="sql-lede">Run SQ directly against any OpenAI-compatible endpoint, or hand it to the agent you already use as an MCP server.</p>
+      <p class="sql-lede">Run SQ directly against any OpenAI-compatible endpoint, or hand it to the agent you already use as an MCP server. Over MCP the agent also gets <code>sq_reload</code>: it runs the unit tests next to <code>sq.py</code> and, if they pass, rebuilds the server from the file on disk.</p>
       <!--SNIPPETS-->
     </div>
   </section>
