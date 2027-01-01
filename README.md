@@ -101,20 +101,20 @@ Measured 2027-01-01 on Windows, Python 3.14.7, against the freehand-ai 0.2.2 whe
 | | SmartQuick | FreeHand 0.2.2 | FreeHand is |
 |---|---:|---:|---:|
 | Python files | 1 | 62 | 62× |
-| Lines of Python | 1,469 | 29,759 | 20.3× |
+| Lines of Python | 1,885 | 29,759 | 15.8× |
 | Runtime dependencies | 0 | 4 | — |
-| Unpacked bytes | 62,297 | 6,333,580 | 101.7× |
-| Static prefix, o200k_base tokens | 219 | 426 | 1.9× |
-| Start to first request, median of 10 | 137 ms | 928 ms | 6.8× |
-| Harness overhead per turn, median of 5 | 85 ms | 443 ms | 5.2× |
+| Unpacked bytes | 80,434 | 6,333,580 | 78.7× |
+| Static prefix, o200k_base tokens | 219 | 428 | 2.0× |
+| Start to first request, median of 10 | 190 ms | 1208 ms | 6.4× |
+| Harness overhead per turn, median of 5 | 84 ms | 426 ms | 5.0× |
 <!-- measure:end -->
 
-Notes on the table. FreeHand bytes are the unpacked wheel (package, web assets and metadata); SmartQuick bytes are `sq.py`. The static prefix is the system message plus the tool schema of the first request. The per-turn figure is the wall time of a five-turn run minus the time inside the mock model server; both run commands through Git Bash on Windows, and that process spawn is included for both. No benchmark of task quality was run: the table says nothing about which harness solves more tasks.
+Notes on the table. FreeHand bytes are the unpacked wheel (package, web assets and metadata); SmartQuick bytes are `sq.py`. The static prefix is the system message plus the tool schema of the first request. The per-turn figure is the wall time of a five-turn run minus the time inside the mock model server; both run commands through Git Bash on Windows, and that process spawn is included for both. The two times move by up to a quarter between runs on the same machine (SmartQuick start: 151 ms and 190 ms in two runs of the same file); the ratios move less. The table says nothing about which harness solves more tasks: for that, see the pilot under Limits.
 
 ## Limits
 
 - **No sandbox.** The model runs commands as you, with your files, network and credentials.
-- **Not measured on tasks.** Whether late binding helps or hurts is an open question here. FreeHand reports that a minimal harness favours frontier models and loses with smaller ones; SmartQuick has not been compared with it on any benchmark.
+- **Measured on 24 tasks with one weak model, and no winner.** A pilot with qwen3:14b (24 tasks, one seed) gave 2 of 24 for the FreeHand prompt with a frozen harness, 3 of 24 for an engineered preset and 0 of 24 for late binding. The differences are not significant (McNemar p ≥ 0.25), and late binding cost more tokens and about 80 s more per run than the frozen harness. [Report](results/pilot-report.md), in Russian.
 - **One loop, one model.** No subagents, no built-in compaction, no retries, no background jobs. The model can write those for itself; they are not provided.
 - **Subscription agents get tools and hooks, not the prompt or the transcript.**
 

@@ -1,5 +1,5 @@
 {
-  "measured_at": "2027-01-01T19:46:48+03:00",
+  "measured_at": "2027-01-01T23:21:40+03:00",
   "environment": {
     "python": "3.14.7",
     "os": "Windows-11-10.0.28020-SP0",
@@ -7,14 +7,14 @@
   },
   "smartquick": {
     "file": "sq.py",
-    "bytes": 62297,
-    "lines_total": 1469,
-    "lines_code": 1244,
+    "bytes": 80434,
+    "lines_total": 1885,
+    "lines_code": 1600,
     "py_files": 1,
     "runtime_dependencies": 0,
     "static_prefix_tokens": 219,
-    "startup_ms_median": 136.69,
-    "per_turn_overhead_ms_median": 84.7
+    "startup_ms_median": 189.66,
+    "per_turn_overhead_ms_median": 84.39
   },
   "freehand": {
     "version": "0.2.2",
@@ -26,61 +26,61 @@
     "lines_total": 29759,
     "lines_code": 25911,
     "runtime_dependencies": 4,
-    "static_prefix_tokens": 426,
-    "startup_ms_median": 928.21,
-    "per_turn_overhead_ms_median": 443.07,
+    "static_prefix_tokens": 428,
+    "startup_ms_median": 1207.98,
+    "per_turn_overhead_ms_median": 425.99,
     "not_measured_reason": null
   },
   "ratios": {
-    "lines": 20.258,
-    "bytes": 101.667,
+    "lines": 15.787,
+    "bytes": 78.743,
     "dependencies": null,
-    "prefix": 1.945,
-    "startup": 6.791,
-    "per_turn": 5.231
+    "prefix": 1.954,
+    "startup": 6.369,
+    "per_turn": 5.048
   },
   "notes": [
-    "sq.py when size ran: sha256 9a85fbafc915042a..., 62297 bytes, modified 2027-01-01T19:23:53+03:00",
     "SmartQuick runtime dependencies: non-stdlib imports of sq.py = none (standard library only)",
     "FreeHand runtime dependencies from wheel METADATA (Requires-Dist without markers for extras): prompt_toolkit>=3.0.43; rich>=13.7; anthropic<2,>=1.13; pillow>=13.0.0; python_version >= \"3.11\"",
     "FreeHand unpacked_bytes/py_files/lines cover every file of the unpacked wheel under F:\\.tmp\\smartquick\\freehand-env (the package plus its .dist-info; web assets included); dependency wheels live separately in F:\\.tmp\\smartquick\\freehand-deps",
     "lines_code counts lines that are neither blank nor start with '#'; docstrings count as code",
     "ratios.lines uses lines_total; ratios.bytes uses FreeHand unpacked_bytes against sq.py bytes",
-    "sq.py when prefix ran: sha256 9a85fbafc915042a..., 62297 bytes, modified 2027-01-01T19:23:53+03:00",
+    "sq.py when size ran: sha256 3b60f83103fa8050..., 80434 bytes, modified 2027-01-01T21:44:30+03:00",
+    "sq.py when prefix ran: sha256 3b60f83103fa8050..., 80434 bytes, modified 2027-01-01T21:44:30+03:00",
     "smartquick first request: system message 743 UTF-8 bytes, tools array 275 UTF-8 bytes; counted text = system message + one newline + compact JSON of the tools array; this run counted 219 o200k_base tokens; saved to F:\\.tmp\\smartquick\\evidence\\smartquick-first-request.json",
     "smartquick scripted tool call shape: name='bash' arguments={\"command\": \"echo ok\"}",
     "smartquick prefix repeat: a second identical run counted 219 o200k_base tokens (first run 219); byte-identical counted text: True",
-    "freehand first request: system message 1283 UTF-8 bytes, tools array 594 UTF-8 bytes; counted text = system message + one newline + compact JSON of the tools array; this run counted 426 o200k_base tokens; saved to F:\\.tmp\\smartquick\\evidence\\freehand-first-request.json",
+    "freehand first request: system message 1283 UTF-8 bytes, tools array 594 UTF-8 bytes; counted text = system message + one newline + compact JSON of the tools array; this run counted 428 o200k_base tokens; saved to F:\\.tmp\\smartquick\\evidence\\freehand-first-request.json",
     "freehand scripted tool call shape: name='bash' arguments={\"command\": \"echo ok\"}",
-    "freehand prefix repeat: a second identical run counted 428 o200k_base tokens (first run 426); byte-identical counted text: False (FreeHand puts its session directory, which carries a timestamp and a random suffix, into the system prompt, so its first request is not byte-identical between runs)",
-    "sq.py when startup ran: sha256 9a85fbafc915042a..., 62297 bytes, modified 2027-01-01T19:23:53+03:00",
-    "smartquick startup: Popen -> first request reaching the mock, median of 10 of 10 runs (harnesses alternated run by run); raw ms = [129.715, 217.977, 149.064, 130.21, 138.138, 152.651, 134.082, 136.089, 137.3, 134.55]",
-    "freehand startup: Popen -> first request reaching the mock, median of 10 of 10 runs (harnesses alternated run by run); raw ms = [897.765, 959.703, 918.101, 924.42, 934.978, 939.925, 907.699, 939.613, 928.058, 928.357]",
-    "sq.py when overhead ran: sha256 9a85fbafc915042a..., 62297 bytes, modified 2027-01-01T19:23:53+03:00",
-    "smartquick per-turn overhead: (wall - mock handler time) / 5, median of 5 of 5 runs (harnesses alternated run by run); raw = [{\"wall_ms\": 409.063, \"handler_ms\": 0.962, \"per_turn_ms\": 81.62}, {\"wall_ms\": 424.345, \"handler_ms\": 0.85, \"per_turn_ms\": 84.7}, {\"wall_ms\": 439.909, \"handler_ms\": 0.992, \"per_turn_ms\": 87.78}, {\"wall_ms\": 404.358, \"handler_ms\": 0.908, \"per_turn_ms\": 80.69}, {\"wall_ms\": 428.637, \"handler_ms\": 0.917, \"per_turn_ms\": 85.54}]",
-    "freehand per-turn overhead: (wall - mock handler time) / 5, median of 5 of 5 runs (harnesses alternated run by run); raw = [{\"wall_ms\": 2216.304, \"handler_ms\": 0.945, \"per_turn_ms\": 443.07}, {\"wall_ms\": 2086.551, \"handler_ms\": 0.778, \"per_turn_ms\": 417.15}, {\"wall_ms\": 2271.696, \"handler_ms\": 0.946, \"per_turn_ms\": 454.15}, {\"wall_ms\": 2275.471, \"handler_ms\": 0.838, \"per_turn_ms\": 454.93}, {\"wall_ms\": 2173.058, \"handler_ms\": 0.799, \"per_turn_ms\": 434.45}]",
-    "every step of this run (size, prefix, startup, overhead) ran against sq.py sha256 9a85fbafc915042a..."
+    "freehand prefix repeat: a second identical run counted 428 o200k_base tokens (first run 428); byte-identical counted text: False (FreeHand puts its session directory, which carries a timestamp and a random suffix, into the system prompt, so its first request is not byte-identical between runs)",
+    "sq.py when startup ran: sha256 3b60f83103fa8050..., 80434 bytes, modified 2027-01-01T21:44:30+03:00",
+    "smartquick startup: Popen -> first request reaching the mock, median of 10 of 10 runs (harnesses alternated run by run); raw ms = [192.46, 186.863, 195.833, 193.592, 198.159, 204.235, 168.926, 158.157, 150.524, 146.238]",
+    "freehand startup: Popen -> first request reaching the mock, median of 10 of 10 runs (harnesses alternated run by run); raw ms = [1231.408, 1216.223, 1199.743, 1217.14, 1275.727, 1242.177, 966.567, 974.468, 953.439, 964.691]",
+    "sq.py when overhead ran: sha256 3b60f83103fa8050..., 80434 bytes, modified 2027-01-01T21:44:30+03:00",
+    "smartquick per-turn overhead: (wall - mock handler time) / 5, median of 5 of 5 runs (harnesses alternated run by run); raw = [{\"wall_ms\": 388.99, \"handler_ms\": 0.961, \"per_turn_ms\": 77.61}, {\"wall_ms\": 625.294, \"handler_ms\": 0.898, \"per_turn_ms\": 124.88}, {\"wall_ms\": 427.878, \"handler_ms\": 0.916, \"per_turn_ms\": 85.39}, {\"wall_ms\": 413.337, \"handler_ms\": 0.975, \"per_turn_ms\": 82.47}, {\"wall_ms\": 422.777, \"handler_ms\": 0.834, \"per_turn_ms\": 84.39}]",
+    "freehand per-turn overhead: (wall - mock handler time) / 5, median of 5 of 5 runs (harnesses alternated run by run); raw = [{\"wall_ms\": 2109.434, \"handler_ms\": 0.839, \"per_turn_ms\": 421.72}, {\"wall_ms\": 2133.807, \"handler_ms\": 0.819, \"per_turn_ms\": 426.6}, {\"wall_ms\": 2136.509, \"handler_ms\": 0.794, \"per_turn_ms\": 427.14}, {\"wall_ms\": 2114.205, \"handler_ms\": 0.789, \"per_turn_ms\": 422.68}, {\"wall_ms\": 2130.728, \"handler_ms\": 0.76, \"per_turn_ms\": 425.99}]",
+    "every step of this run (size, prefix, startup, overhead) ran against sq.py sha256 3b60f83103fa8050..."
   ],
   "_sq_fingerprints": {
     "size": {
-      "sha256_16": "9a85fbafc915042a",
-      "bytes": 62297,
-      "mtime": "2027-01-01T19:23:53+03:00"
+      "sha256_16": "3b60f83103fa8050",
+      "bytes": 80434,
+      "mtime": "2027-01-01T21:44:30+03:00"
     },
     "prefix": {
-      "sha256_16": "9a85fbafc915042a",
-      "bytes": 62297,
-      "mtime": "2027-01-01T19:23:53+03:00"
+      "sha256_16": "3b60f83103fa8050",
+      "bytes": 80434,
+      "mtime": "2027-01-01T21:44:30+03:00"
     },
     "startup": {
-      "sha256_16": "9a85fbafc915042a",
-      "bytes": 62297,
-      "mtime": "2027-01-01T19:23:53+03:00"
+      "sha256_16": "3b60f83103fa8050",
+      "bytes": 80434,
+      "mtime": "2027-01-01T21:44:30+03:00"
     },
     "overhead": {
-      "sha256_16": "9a85fbafc915042a",
-      "bytes": 62297,
-      "mtime": "2027-01-01T19:23:53+03:00"
+      "sha256_16": "3b60f83103fa8050",
+      "bytes": 80434,
+      "mtime": "2027-01-01T21:44:30+03:00"
     }
   }
 }
