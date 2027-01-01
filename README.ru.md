@@ -109,4 +109,4 @@ python -m unittest discover -s tests -v
 
 ## Благодарности
 
-Вдохновлено FreeHand: Zeng et al., *Freehand: The Bitter Lesson Comes to Agent Harnesses*, [arXiv:2612.02442](https://arxiv.org/abs/2612.02442), MIT. Код FreeHand не используется; тексты промптов по умолчанию написаны для SmartQuick.
+Вдохновлено FreeHand: Zeng et al., *Freehand: The Bitter Lesson Comes to Agent Harnesses*, [arXiv:2612.02442](https://arxiv.org/abs/2612.02442), MIT. Код FreeHand не используется; тексты промптов по умолчанию написаны для SmartQuick. Пилот в `bench/` использует системный промпт FreeHand для руки A — по лицензии MIT, с указанием авторства (`bench/prompts/FREEHAND-NOTICE.md`).

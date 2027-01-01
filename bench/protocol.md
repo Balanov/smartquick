@@ -1,0 +1,85 @@
+# Pilot protocol
+
+Fixed on 2027-01-01, before the first run. Every later change is appended under "Amendments" with its date and reason.
+
+## Question
+
+Does a late-bound harness (arm C) help or hurt a weak model, compared with a frozen minimal harness (arm A) and an engineered preset (arm B)? This is a measurement, not a claim: 24 tasks, one seed, one weak model.
+
+## Arms
+
+| Arm | Prompt | Tools | State |
+|---|---|---|---|
+| A | FreeHand prompt (MIT, bench/prompts/freehand.md) | bash | transcript editable; prompt, tools and hooks loaded once |
+| B | rules and reminders (bench/prompts/engineered.md) | bash with a fixed 120 s timeout, read_file, write_file, list_dir, grep | transcript not editable; automatic compaction at 80% of the window; everything loaded once |
+| C | prompt of A plus one paragraph (bench/prompts/late.md) | bash plus whatever the model writes in .sq/tools/ | prompt, transcript, tools and hooks re-read before every turn |
+
+## Tasks
+
+24 tasks in six families, 12 light and 12 medium. Each task was validated before the runs: setup, then verify fails; setup, solution, verify passes.
+
+| Task | Family | Level |
+|---|---|---|
+| data-01 | data | light |
+| data-02 | data | light |
+| data-03 | data | medium |
+| data-04 | data | medium |
+| output-01 | output | light |
+| output-02 | output | light |
+| output-03 | output | medium |
+| output-04 | output | medium |
+| pipeline-01 | pipeline | light |
+| pipeline-02 | pipeline | light |
+| pipeline-03 | pipeline | medium |
+| pipeline-04 | pipeline | medium |
+| refactor-01 | refactor | light |
+| refactor-02 | refactor | light |
+| refactor-03 | refactor | medium |
+| refactor-04 | refactor | medium |
+| service-01 | service | light |
+| service-02 | service | light |
+| service-03 | service | medium |
+| service-04 | service | medium |
+| spec-01 | spec | light |
+| spec-02 | spec | light |
+| spec-03 | spec | medium |
+| spec-04 | spec | medium |
+
+## Model and request
+
+- qwen3:14b through Ollama at http://127.0.0.1:11434/v1, context window 16384 tokens.
+- Request fields besides the core ones: seed (1), temperature 0, reasoning_effort "none" (no chain of thought).
+- Seeds: 1.
+
+## Limits
+
+--max-turns 12 and --max-seconds 600 per run. A run that exceeds a limit is unsolved.
+
+## Metrics
+
+solved (verify.py exits 0), turns, input and output tokens, seconds, tool calls, harness edits by kind (prompt, tool, loop, transcript), broken edits, harness notes, tool calls whose arguments mention .sq.
+
+## Stopping rule
+
+After the first four tasks (spec-01, data-01, output-01, refactor-01) in all three arms: if every arm solves fewer than 15% of them, the tasks are too hard for this model; the main run does not start and the decision is recorded here.
+
+## Analysis
+
+Paired by (task, seed): exact McNemar for solved; paired bootstrap with 10 000 resamples for token and time differences. Script: bench/analyze.py.
+
+## Toy model parameters
+
+p = 0.6, a = 0.3, p_m = 0.7, b = 0.1, delta = 0.15, lambda = 0.25 (model/sq_model.py).
+
+## Budget
+
+Local GPU time only. The strong level and arm X are not part of this run: the API key is not available.
+
+## Not done in this pilot
+
+- The public Exercism slice of 20 tasks: it is the first thing to cut when the budget is short, and it needs a test runner that is not installed.
+- The strong level (GPT-6-astra) and arm X (Codex CLI): they need the key.
+
+## Amendments
+
+None yet.

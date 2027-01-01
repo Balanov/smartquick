@@ -109,4 +109,4 @@ The tests run the loop against a scripted OpenAI-compatible server and check the
 
 ## Credits
 
-Inspired by FreeHand: Zeng et al., *Freehand: The Bitter Lesson Comes to Agent Harnesses*, [arXiv:2612.02442](https://arxiv.org/abs/2612.02442), MIT. No FreeHand code is used; the default prompts were written for SmartQuick.
+Inspired by FreeHand: Zeng et al., *Freehand: The Bitter Lesson Comes to Agent Harnesses*, [arXiv:2612.02442](https://arxiv.org/abs/2612.02442), MIT. No FreeHand code is used; the default prompts were written for SmartQuick. The pilot under `bench/` uses FreeHand's system prompt for its arm A, under the MIT license, with attribution (`bench/prompts/FREEHAND-NOTICE.md`).
