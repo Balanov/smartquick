@@ -30,6 +30,7 @@ import platform
 import queue
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -1312,21 +1313,29 @@ class MCP:
 
     def do_sq_reload(self, args: dict) -> str:
         """Test the code on disk and rebuild this server from it, in place."""
-        env = dict(os.environ, SQ_RELOADING="1")  # a selftest started by a reload must not reload again
-        done = subprocess.run([sys.executable, str(Path(__file__).resolve()), "selftest"], capture_output=True, text=True, timeout=900, env=env)
-        if done.returncode != 0:
-            return "[error] selftest failed; the running harness is unchanged\n" + (done.stdout + done.stderr)[-1500:]
+        env = dict(os.environ, SQ_RELOADING="1", PYTHONIOENCODING="utf-8")  # a selftest started by a reload must not reload again
+        proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "selftest"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, start_new_session=True)
+        try:
+            stdout, stderr = proc.communicate(timeout=900)
+        except subprocess.TimeoutExpired:
+            _stop_group(proc)
+            proc.communicate()
+            return "[error] selftest timed out after 900 s; the running harness is unchanged"
+        if proc.returncode != 0:
+            return "[error] selftest failed; the running harness is unchanged\n" + (stdout + stderr).decode("utf-8", "replace")[-1500:]
         previous = sys.modules.get("sq")
         try:
-            _stop_mcp_clients()  # the servers started by the old code end with it
             module = _import_module("sq", Path(__file__).resolve())
             sys.modules["sq"] = module  # tools and hooks import the new code
-            self.replacement = module.MCP(self.state.workdir)
+            replacement = module.MCP(self.state.workdir)
+            version = module.VERSION
         except Exception as exc:
             if previous is not None:
                 sys.modules["sq"] = previous
             return f"[error] the code on disk passed the tests but did not load ({_short_error(exc)}); the running harness is unchanged"
-        return f"selftest passed; reloaded from the code on disk (SmartQuick {module.VERSION})"
+        _stop_mcp_clients()  # the servers started by the old code end with it
+        self.replacement = replacement
+        return f"selftest passed; reloaded from the code on disk (SmartQuick {version})"
 
     # JSON-RPC
 
@@ -1439,6 +1448,17 @@ def _stop_tree(proc) -> None:
         proc.kill()
 
 
+def _stop_group(proc) -> None:
+    """Stop a child started with start_new_session=True and everything it started."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            proc.kill()
+
+
 class MCPClient:
     """One MCP server over stdio: newline-delimited JSON-RPC, started on first use."""
 
@@ -1446,6 +1466,7 @@ class MCPClient:
         self.name = name
         self.spec = spec
         self.proc = None
+        self.reader = None
         self.lines: queue.Queue = queue.Queue()
         self.next_id = 0
 
@@ -1455,13 +1476,15 @@ class MCPClient:
         spec = self.spec
         command = shutil.which(spec["command"]) or spec["command"]  # npx on Windows is npx.cmd
         try:
-            self.proc = subprocess.Popen(
+            proc = self.proc = subprocess.Popen(
                 [command, *spec.get("args", [])],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, env={**os.environ, **(spec.get("env") or {})},
             )
         except OSError as exc:
             raise MCPError(f"cannot start {spec['command']}: {exc}") from None
-        threading.Thread(target=self._read, daemon=True).start()
+        self.lines = queue.Queue()  # a restart must not read what the previous reader thread left
+        self.reader = threading.Thread(target=self._read, args=(proc, self.lines), daemon=True)
+        self.reader.start()
         try:
             self.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smartquick", "version": VERSION}}, 120)
             self.send({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
@@ -1469,10 +1492,10 @@ class MCPClient:
             self.stop()
             raise
 
-    def _read(self) -> None:
-        for raw in self.proc.stdout:
-            self.lines.put(raw)
-        self.lines.put(None)
+    def _read(self, proc, lines: queue.Queue) -> None:
+        for raw in proc.stdout:
+            lines.put(raw)
+        lines.put(None)
 
     def send(self, message: dict) -> None:
         try:
@@ -1521,6 +1544,8 @@ class MCPClient:
         except subprocess.TimeoutExpired:
             _stop_tree(proc)
             proc.wait(timeout=5)
+        if self.reader is not None:
+            self.reader.join(timeout=5)
         try:
             proc.stdout.close()
         except (OSError, ValueError):

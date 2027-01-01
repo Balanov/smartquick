@@ -165,3 +165,18 @@ class ExtendTest(unittest.TestCase):
         self.assertIn("SmartQuick", state)
         self.assertTrue(missing.startswith("[error] no MCP server named 'nope'"))
         self.assertTrue(bad.startswith("[error] arguments_json must be a JSON object"))
+
+    def test_mcp_client_starts_again_after_a_stop(self):
+        self.extend()
+        config = {"servers": {"self": {"command": sys.executable, "args": [str(SQ), "mcp", "--workdir", str(self.root)]}}}
+        (self.root / ".sq" / "mcp.json").write_text(json.dumps(config), encoding="utf-8")
+        cwd = os.getcwd()
+        os.chdir(self.root)
+        try:
+            first = sq.mcp_list("self")
+            sq.MCP_CLIENTS["self"].stop()
+            second = sq.mcp_list("self")
+        finally:
+            os.chdir(cwd)
+        self.assertIn("sq_state(", first)
+        self.assertIn("sq_state(", second)

@@ -11,22 +11,13 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 @unittest.skipIf(os.environ.get("SQ_RELOADING"), "already inside the selftest of a reload")
-class ReloadTest(unittest.TestCase):
-    """The bridge can restart itself with the sq.py on disk, if the tests pass."""
+class BridgeCase(unittest.TestCase):
+    """A bridge started from a copy of sq.py and spoken to over stdio."""
 
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.repo = Path(self.tmp.name) / "repo"
-        self.repo.mkdir()
-        shutil.copy2(ROOT / "sq.py", self.repo / "sq.py")
-        for name in ("tests", "bench", "viewer", "model"):
-            shutil.copytree(ROOT / name, self.repo / name)
-        self.work = self.repo / "work"
-        self.work.mkdir()
+    def start(self, repo: Path, work: Path) -> None:
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
         self.proc = subprocess.Popen(
-            [sys.executable, str(self.repo / "sq.py"), "mcp", "--workdir", str(self.work)],
+            [sys.executable, str(repo / "sq.py"), "mcp", "--workdir", str(work)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", env=env,
         )
         self.addCleanup(self._close)
@@ -57,6 +48,22 @@ class ReloadTest(unittest.TestCase):
     def call(self, name):
         return self.ask("tools/call", {"name": name, "arguments": {}})["result"]
 
+
+class ReloadTest(BridgeCase):
+    """The bridge rebuilds itself from the sq.py on disk, if the tests pass."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name) / "repo"
+        self.repo.mkdir()
+        shutil.copy2(ROOT / "sq.py", self.repo / "sq.py")
+        for name in ("tests", "bench", "viewer", "model"):
+            shutil.copytree(ROOT / name, self.repo / name)
+        work = self.repo / "work"
+        work.mkdir()
+        self.start(self.repo, work)
+
     def test_reload_runs_the_code_on_disk(self):
         self.assertIn("sq_reload", [tool["name"] for tool in self.ask("tools/list")["result"]["tools"]])
         source = (self.repo / "sq.py").read_text(encoding="utf-8")
@@ -76,3 +83,25 @@ class ReloadTest(unittest.TestCase):
         self.assertTrue(reloaded["isError"])
         self.assertIn("selftest failed", reloaded["content"][0]["text"])
         self.assertIn("SmartQuick 0.1.0", self.call("sq_state")["content"][0]["text"])
+
+
+class ReloadReportTest(BridgeCase):
+    """A failing selftest comes back as text, whatever the console code page is."""
+
+    def test_non_ascii_failure_output_is_reported(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name) / "repo"
+        (repo / "tests").mkdir(parents=True)
+        shutil.copy2(ROOT / "sq.py", repo / "sq.py")
+        (repo / "tests" / "test_broken.py").write_text(
+            "import unittest\n\n\nclass BrokenTest(unittest.TestCase):\n    def test_fails(self):\n        self.fail(\"\u0418\")\n",
+            encoding="utf-8",
+        )
+        work = repo / "work"
+        work.mkdir()
+        self.start(repo, work)
+        reloaded = self.call("sq_reload")
+        self.assertTrue(reloaded["isError"])
+        self.assertIn("selftest failed", reloaded["content"][0]["text"])
+        self.assertIn("\u0418", reloaded["content"][0]["text"])
