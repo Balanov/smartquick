@@ -164,6 +164,19 @@ class LoopTest(unittest.TestCase):
         self.assertTrue(mock.requests[0]["stream"])
         self.assertEqual(transcript[1]["content"], "hello")
 
+    def test_state_class_is_used(self):
+        seen = []
+
+        class MyState(sq.State):
+            def __init__(self, workdir):
+                super().__init__(workdir)
+                seen.append(self)
+
+        with MockOpenAI([{"content": "done", "tool_calls": []}]) as mock:
+            result = sq.run("do it", self.root, self.options(mock), state_class=MyState)
+        self.assertEqual(result["reason"], "stop")
+        self.assertEqual(len(seen), 1)
+
     def test_continue_keeps_the_transcript(self):
         with MockOpenAI([{"content": "", "tool_calls": ECHO}, {"content": "first", "tool_calls": []}]) as mock:
             sq.run("task one", self.root, self.options(mock))

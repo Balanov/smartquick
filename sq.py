@@ -48,6 +48,7 @@ DEFAULT_CONFIG = {
     "max_seconds": 1800,
     "stream": True,
     "prices": {},
+    "extra": {},
 }
 
 DEFAULT_PROMPT = """You are an agent. A minimal loop sends this conversation to you, runs the tools you call and appends the results. Nothing else is decided for you: strategy, context and when to stop are yours.
@@ -478,6 +479,8 @@ def load_config(state: State, opts: dict) -> dict:
         cfg["stream"] = bool(cfg.get("stream"))
     if not isinstance(cfg.get("prices"), dict):
         cfg["prices"] = {}
+    if not isinstance(cfg.get("extra"), dict):
+        cfg["extra"] = {}
     _write(state.path("config.json"), json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
     return cfg
 
@@ -785,7 +788,9 @@ def _post(url: str, payload: dict, headers: dict, messages, stream: bool, on_tex
 def call_model(cfg: dict, messages: list, tools: list, stream: bool = False, on_text=None):
     """POST {base_url}/chat/completions. Returns (assistant message, usage)."""
     url = cfg["base_url"].rstrip("/") + "/chat/completions"
-    payload = {"model": cfg["model"], "messages": messages}
+    payload = dict(cfg.get("extra") or {})  # provider-specific fields; the core fields below always win
+    payload["model"] = cfg["model"]
+    payload["messages"] = messages
     if tools:
         payload["tools"] = tools
     if stream:
@@ -884,10 +889,10 @@ def _sync_prompt(state: State, freeze: bool) -> None:
         _write(path, DEFAULT_PROMPT)
 
 
-def run(task: str | None, workdir, opts: dict) -> dict:
+def run(task: str | None, workdir, opts: dict, state_class=State) -> dict:
     """Run the loop. opts: model, base_url, api_key_env, max_turns, max_seconds,
-    stream, freeze, quiet, continue."""
-    state = State(workdir)
+    stream, freeze, quiet, continue, extra, prices."""
+    state = state_class(workdir)
     state.init()
     cfg = load_config(state, opts)
     if not cfg["model"]:

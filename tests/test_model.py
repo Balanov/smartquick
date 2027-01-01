@@ -53,6 +53,15 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(ctx.exception.status, 400)
         self.assertIn("bad request", ctx.exception.body)
 
+    def test_extra_request_fields_are_sent_and_cannot_override_core_fields(self):
+        with MockOpenAI([{"content": "ok", "tool_calls": []}]) as mock:
+            sq.call_model({"model": "mock", "base_url": mock.base_url, "api_key_env": "", "extra": {"seed": 7, "temperature": 0, "model": "hijack", "messages": []}}, MSGS, [], stream=False)
+        body = mock.requests[0]
+        self.assertEqual(body["seed"], 7)
+        self.assertEqual(body["temperature"], 0)
+        self.assertEqual(body["model"], "mock")
+        self.assertEqual(body["messages"], MSGS)
+
     def test_api_key_is_read_from_the_environment(self):
         os.environ["SQ_TEST_KEY"] = "secret"
         self.addCleanup(os.environ.pop, "SQ_TEST_KEY", None)
