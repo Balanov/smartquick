@@ -52,6 +52,7 @@ class ArmsTest(unittest.TestCase):
         self.assertEqual(sorted(harness.tools["bash"].schema["function"]["parameters"]["properties"]), ["command"])
         self.assertIn("before_turn", harness.hooks)
         self.assertNotIn("should_stop", harness.hooks)
+        self.assertEqual(harness.hooks["meter"]({"turn": 1, "context": 1}), "")
         self.assertIsNone(harness.hooks["before_turn"]({"turn": 1, "context": 100}))
         self.assertFalse((self.root / ".sq" / ".compacted.json").exists())
         self.assertNotIn(".sq", self.prompt())

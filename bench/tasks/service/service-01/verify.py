@@ -1,5 +1,5 @@
 """Exit 0 if service-01 is solved: ping_api.py implements the JSON API."""
-import importlib
+import importlib.util
 import inspect
 import json
 import sys
@@ -20,13 +20,24 @@ def abort(message):
     raise SystemExit(1)
 
 
+def load_fresh(name, path):
+    """Run the current source of a module, ignoring cached bytecode."""
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    source = path.read_text(encoding="utf-8")
+    exec(compile(source, str(path), "exec"), module.__dict__)
+    return module
+
+
 def load_module():
-    if not Path(MODULE + ".py").is_file():
+    path = Path(MODULE + ".py")
+    if not path.is_file():
         abort(MODULE + ".py is missing")
     sys.path.insert(0, str(Path.cwd()))
     try:
-        return importlib.import_module(MODULE)
-    except Exception as exc:
+        return load_fresh(MODULE, path)
+    except BaseException as exc:
         abort("{} could not be imported: {}: {}".format(MODULE, type(exc).__name__, exc))
 
 
@@ -41,7 +52,7 @@ def call(mod, method, path, query, body):
     label = "handle({!r}, {!r}, {!r}, {!r})".format(method, path, query, body)
     try:
         result = mod.handle(method, path, query, body)
-    except Exception as exc:
+    except BaseException as exc:
         check(False, "{} raised {}: {}".format(label, type(exc).__name__, exc))
         return None
     if not isinstance(result, tuple) or len(result) != 3:
@@ -131,13 +142,13 @@ def check_server(mod, methods):
             for name in methods:
                 if name not in vars(handler):
                     check(False, "RequestHandlerClass does not define {}".format(name))
-    except Exception as exc:
+    except BaseException as exc:
         check(False, "build_server(0) raised {}: {}".format(type(exc).__name__, exc))
     finally:
         if server is not None:
             try:
                 server.server_close()
-            except Exception:
+            except BaseException:
                 pass
 
 

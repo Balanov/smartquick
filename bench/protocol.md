@@ -82,4 +82,4 @@ Local GPU time only. The strong level and arm X are not part of this run: the AP
 
 ## Amendments
 
-None yet.
+- 2027-01-01, after the calibration of four tasks and before the main run: arm B no longer shows the per-turn meter line (its `meter` hook returns an empty string). The line comes from the SmartQuick loop and belongs to arms A and C by design; a typical engineered harness shows none. In the calibration the model in arm B described the meter line instead of doing the task (B, data-01). The four calibration runs of arm B were moved to `results/superseded/calibration-1/` and repeated.

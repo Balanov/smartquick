@@ -21,6 +21,11 @@ def before_turn(state):
     return None
 
 
+def meter(state):
+    """No meter line in this arm: a typical engineered harness shows none."""
+    return ""
+
+
 def _read(path):
     try:
         with open(path, encoding="utf-8") as fh:

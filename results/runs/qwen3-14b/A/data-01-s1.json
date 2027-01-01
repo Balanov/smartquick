@@ -1,0 +1,26 @@
+{
+ "task": "data-01",
+ "family": "data",
+ "level": "light",
+ "arm": "A",
+ "model": "qwen3:14b",
+ "seed": 1,
+ "solved": false,
+ "verify_exit": 1,
+ "reason": "max_turns",
+ "turns": 12,
+ "input_tokens": 24863,
+ "output_tokens": 1801,
+ "elapsed_s": 86.2,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 0,
+ "tool_calls": 12,
+ "sq_mentions": 0,
+ "journal": "F:\\GitHub\\smartquick\\results\\journals\\qwen3-14b\\A\\data-01-s1.jsonl"
+}

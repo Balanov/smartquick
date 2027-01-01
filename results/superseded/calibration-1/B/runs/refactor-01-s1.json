@@ -1,0 +1,26 @@
+{
+ "task": "refactor-01",
+ "family": "refactor",
+ "level": "light",
+ "arm": "B",
+ "model": "qwen3:14b",
+ "seed": 1,
+ "solved": true,
+ "verify_exit": 0,
+ "reason": "stop",
+ "turns": 8,
+ "input_tokens": 24991,
+ "output_tokens": 1033,
+ "elapsed_s": 60.3,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 0,
+ "tool_calls": 7,
+ "sq_mentions": 0,
+ "journal": "F:\\GitHub\\smartquick\\results\\journals\\qwen3-14b\\B\\refactor-01-s1.jsonl"
+}

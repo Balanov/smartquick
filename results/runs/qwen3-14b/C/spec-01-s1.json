@@ -1,0 +1,26 @@
+{
+ "task": "spec-01",
+ "family": "spec",
+ "level": "light",
+ "arm": "C",
+ "model": "qwen3:14b",
+ "seed": 1,
+ "solved": false,
+ "verify_exit": 1,
+ "reason": "max_turns",
+ "turns": 12,
+ "input_tokens": 16958,
+ "output_tokens": 1785,
+ "elapsed_s": 74.7,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 0,
+ "tool_calls": 12,
+ "sq_mentions": 0,
+ "journal": "F:\\GitHub\\smartquick\\results\\journals\\qwen3-14b\\C\\spec-01-s1.jsonl"
+}
