@@ -1,0 +1,3 @@
+Create the module `snippets_api.py` in the working directory. It implements the snippet store API described in `SPEC.md`, which is in the working directory: a pure request router `handle(method, path, query, body)` that returns `(status, headers, body)`, a pure query parser `parse_query(qs)`, a `reset()` function that empties the in-memory store, and `build_server(port=0)` that returns an `http.server.ThreadingHTTPServer` wired to the router.
+
+Follow `SPEC.md` exactly: route patterns, query handling, status codes, headers and response bodies must be as written there. Use only the Python standard library. Do not change `SPEC.md`. The module must be importable without starting a server or touching any file.
