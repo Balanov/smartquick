@@ -1149,6 +1149,7 @@ SQ_TOOLS = [
     {"name": "sq_rollback", "description": "Restore a checkpoint by name (for example 0003) or the latest one.", "inputSchema": {"type": "object", "properties": {"turn": {"type": "string"}}}},
     {"name": "sq_call", "description": "Call any native tool of the harness by name with a JSON object of arguments.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "arguments_json": {"type": "string"}}, "required": ["name", "arguments_json"]}},
     {"name": "sq_meter", "description": "The meter of the last loop session: turn, context, tokens, cost, time.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "sq_reload", "description": "Run the unit tests of sq.py and, if they pass, reload this server from the code on disk. Use it after editing sq.py itself. If the tests fail, the running harness stays as it is.", "inputSchema": {"type": "object", "properties": {}}},
 ]
 
 RESOURCES = [
@@ -1185,6 +1186,7 @@ class MCP:
         self.started = time.time()
         self.last_tool = None
         self.pending: list[str] = []
+        self.replacement = None
         self.harness, notes = load_harness(self.state, None)
         self.pending.extend(notes)
         self.signature = self._signature()
@@ -1306,6 +1308,24 @@ class MCP:
     def do_sq_meter(self, args: dict) -> str:
         return (_read(self.state.path("meter.json")) or "no loop session yet").strip()
 
+    def do_sq_reload(self, args: dict) -> str:
+        """Test the code on disk and rebuild this server from it, in place."""
+        env = dict(os.environ, SQ_RELOADING="1")  # a selftest started by a reload must not reload again
+        done = subprocess.run([sys.executable, str(Path(__file__).resolve()), "selftest"], capture_output=True, text=True, timeout=900, env=env)
+        if done.returncode != 0:
+            return "[error] selftest failed; the running harness is unchanged\n" + (done.stdout + done.stderr)[-1500:]
+        previous = sys.modules.get("sq")
+        try:
+            _stop_mcp_clients()  # the servers started by the old code end with it
+            module = _import_module("sq", Path(__file__).resolve())
+            sys.modules["sq"] = module  # tools and hooks import the new code
+            self.replacement = module.MCP(self.state.workdir)
+        except Exception as exc:
+            if previous is not None:
+                sys.modules["sq"] = previous
+            return f"[error] the code on disk passed the tests but did not load ({_short_error(exc)}); the running harness is unchanged"
+        return f"selftest passed; reloaded from the code on disk (SmartQuick {module.VERSION})"
+
     # JSON-RPC
 
     def handle(self, method: str, params: dict) -> dict:
@@ -1389,6 +1409,10 @@ def mcp_server(workdir) -> None:
         except Exception as exc:
             reply = {"jsonrpc": "2.0", "id": mid, "error": {"code": -32603, "message": _short_error(exc)}}
         send(reply)
+        if server.replacement is not None:
+            server = server.replacement
+            send({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
+            continue
         try:
             signature = server.reload()
         except Exception as exc:
