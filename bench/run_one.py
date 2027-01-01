@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench"))
+sys.path.insert(0, str(ROOT / "bench" / "frozen"))  # the pilot runs the harness frozen at protocol time
 
 import arms
 import sq
@@ -84,7 +85,7 @@ def main() -> int:
     journal = workdir / ".sq" / "journal.jsonl"
     record = {
         "task": meta["id"], "family": meta["family"], "level": meta["level"], "arm": args.arm, "model": args.model, "seed": args.seed,
-        "solved": verify_exit == 0, "verify_exit": verify_exit,
+        "solved": verify_exit == 0, "verify_exit": verify_exit, "harness": sq.__file__,
         "reason": result["reason"], "turns": result["turns"],
         "input_tokens": result["usage"]["input"], "output_tokens": result["usage"]["output"], "elapsed_s": result["elapsed_s"],
     }
