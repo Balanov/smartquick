@@ -79,6 +79,24 @@ def fmt(value, digits=1):
     return "-" if value is None else f"{value:.{digits}f}"
 
 
+def edit_details(runs: list) -> list:
+    """Every harness edit found in the journals, grouped by arm, kind and action."""
+    grouped = {}
+    for run in runs:
+        journal = run.get("journal")
+        if not journal or not Path(journal).exists():
+            continue
+        for line in Path(journal).read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            event = json.loads(line)
+            if event.get("type") != "edit":
+                continue
+            key = (run["arm"], event.get("kind"), event.get("action"))
+            grouped.setdefault(key, []).append({"task": run["task"], "path": event.get("path"), "solved": run["solved"]})
+    return [{"arm": key[0], "kind": key[1], "action": key[2], "count": len(where), "where": where} for key, where in sorted(grouped.items(), key=lambda item: [str(part) for part in item[0]])]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--results", default=str(ROOT / "results"))
@@ -99,6 +117,7 @@ def main() -> int:
             "model": runs[0]["model"],
             "arms": {arm: aggregate([r for r in runs if r["arm"] == arm]) for arm in arms},
             "paired": [paired(runs, a, b) for a, b in (("A", "C"), ("A", "B"), ("B", "C")) if a in arms and b in arms],
+            "edits_detail": edit_details(runs),
             "tasks": sorted({r["task"] for r in runs}),
         }
     (results / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
