@@ -60,6 +60,8 @@ SmartQuick делает тот же шаг ещё дальше: в харнес�
 
 `python sq.py mcp` отдаёт тот же каталог `.sq/` по MCP (stdio). Агент получает каждую функцию из `.sq/tools/*.py` как нативный инструмент, а также `sq_state`, `sq_read`, `sq_write`, `sq_check`, `sq_checkpoint`, `sq_rollback`, `sq_call` и `sq_meter`.
 
+Сервер перезагружает файл инструмента, как только он изменился, и отправляет `tools/list_changed`. Клиент, который не обновляет список инструментов по этому уведомлению, всё равно может сразу вызвать новый инструмент через `sq_call` — или увидит его как отдельный инструмент после перезапуска.
+
 ```sh
 python sq.py install --agent claude   # claude mcp add smartquick -- python "/path/sq.py" mcp
 python sq.py install --agent codex    # codex mcp add smartquick -- python "/path/sq.py" mcp

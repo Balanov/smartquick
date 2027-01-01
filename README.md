@@ -60,6 +60,8 @@ The order of a turn (read the files, call the model, run the tools, append the r
 
 `python sq.py mcp` serves the same `.sq/` directory over MCP (stdio). The agent gets every function in `.sq/tools/*.py` as a native tool, plus `sq_state`, `sq_read`, `sq_write`, `sq_check`, `sq_checkpoint`, `sq_rollback`, `sq_call` and `sq_meter`.
 
+The server reloads a tool file as soon as it changes and sends `tools/list_changed`. A client that does not refresh its tool list on that notification can still call a new tool at once through `sq_call`, or see it as a first-class tool after a restart.
+
 ```sh
 python sq.py install --agent claude   # claude mcp add smartquick -- python "/path/sq.py" mcp
 python sq.py install --agent codex    # codex mcp add smartquick -- python "/path/sq.py" mcp
