@@ -15,6 +15,7 @@ No sandbox: commands run with your permissions. See README.md.
 from __future__ import annotations
 
 import argparse
+import atexit
 import copy
 import difflib
 import hashlib
@@ -24,9 +25,12 @@ import inspect
 import json
 import os
 import platform
+import queue
 import re
 import shutil
+import subprocess
 import sys
+import threading
 import time
 import types
 import typing
@@ -161,6 +165,69 @@ Hooks you may define (all optional):
 
 def should_stop(state) -> bool | str:
     return True
+'''
+
+
+DEFAULT_MCP_TOOLS = '''"""MCP servers listed in .sq/mcp.json, reached through the SmartQuick client."""
+import sq
+
+
+def mcp_tools(server: str = "") -> str:
+    """List the MCP servers in .sq/mcp.json, or the tools of one server with their parameters."""
+    return sq.mcp_list(server)
+
+
+def mcp_call(server: str, tool: str, arguments_json: str = "{}") -> str:
+    """Call a tool of an MCP server. arguments_json is a JSON object, for example '{"url": "https://example.com"}'."""
+    return sq.mcp_call(server, tool, arguments_json)
+'''
+
+DEFAULT_SKILL_TOOL = '''"""Saved skills: instructions for a kind of task, kept in .sq/skills/<name>/SKILL.md."""
+import re
+from pathlib import Path
+
+SKILLS = Path(".sq") / "skills"
+
+
+def skill(name: str = "", query: str = "") -> str:
+    """List the saved skills with their descriptions, search them, or read one in full."""
+    found = _all()
+    if name:
+        if name not in found:
+            return f"[error] no skill named {name}. Available: {', '.join(sorted(found)) or 'none'}"
+        return f"# Skill: {name}\\n\\n{_body(found[name])}"
+    if query:
+        needle = query.lower()
+        hits = [f"{n} — {_describe(p)}" for n, p in sorted(found.items()) if needle in n.lower() or needle in _describe(p).lower() or needle in _body(p).lower()]
+        return "\\n".join(hits) if hits else f"no skill matches {query!r}"
+    return "\\n".join(f"{n} — {_describe(p)}" for n, p in sorted(found.items())) or "no skills saved in .sq/skills/"
+
+
+def _all():
+    if not SKILLS.is_dir():
+        return {}
+    return {p.parent.name: p for p in sorted(SKILLS.glob("*/SKILL.md"))}
+
+
+def _front(path):
+    text = path.read_text(encoding="utf-8", errors="replace")
+    match = re.match(r"---\\s*\\n(.*?)\\n---\\s*\\n?", text, re.S)
+    return (match.group(1) if match else ""), (text[match.end():] if match else text)
+
+
+def _describe(path):
+    front, _ = _front(path)
+    match = re.search(r"^description:\\s*(.+)$", front, re.M)
+    if not match:
+        return ""
+    value = match.group(1).strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\\"'":
+        value = value[1:-1]
+    return value
+
+
+def _body(path):
+    return _front(path)[1]
 '''
 
 
@@ -617,6 +684,20 @@ def _quarantine(state: State, path: Path, kind: str, previous, journal, turn: in
     return old
 
 
+def _extensions_note(state: State) -> str:
+    """What the saved skills and MCP servers are; appended to the system prompt."""
+    parts = []
+    skills = state.dir / "skills"
+    if (state.dir / "tools" / "skill.py").exists() and skills.is_dir():
+        count = len(list(skills.glob("*/SKILL.md")))
+        if count:
+            parts.append(f"{count} saved skills are in .sq/skills/: call skill() to list them, skill(query) to search, skill(name) to read one.")
+    servers = mcp_config(state.dir)
+    if servers and (state.dir / "tools" / "mcp.py").exists():
+        parts.append(f"MCP servers in .sq/mcp.json: {', '.join(sorted(servers))}. Call mcp_tools(server) for the tools of one, mcp_call(server, tool, arguments_json) to call one.")
+    return ("\n\n" + " ".join(parts)) if parts else ""
+
+
 def load_harness(state: State, previous: Harness | None, journal: Journal | None = None, turn: int = 0):
     """Read prompt.md, loop.py and tools/*.py from disk. Returns (harness, notes)."""
     notes: list[str] = []
@@ -624,6 +705,7 @@ def load_harness(state: State, previous: Harness | None, journal: Journal | None
     if prompt is None:
         prompt = DEFAULT_PROMPT
     files = {"prompt.md": prompt}
+    prompt += _extensions_note(state)
 
     loop = state.path("loop.py")
     hooks: dict = {}
@@ -1317,6 +1399,173 @@ def mcp_server(workdir) -> None:
             send({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
 
 
+# ---------------------------------------------------------------- MCP client
+
+
+class MCPError(Exception):
+    pass
+
+
+def _stop_tree(proc) -> None:
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        proc.kill()
+
+
+class MCPClient:
+    """One MCP server over stdio: newline-delimited JSON-RPC, started on first use."""
+
+    def __init__(self, name: str, spec: dict):
+        self.name = name
+        self.spec = spec
+        self.proc = None
+        self.lines: queue.Queue = queue.Queue()
+        self.next_id = 0
+
+    def start(self) -> None:
+        if self.proc is not None:
+            return
+        spec = self.spec
+        command = shutil.which(spec["command"]) or spec["command"]  # npx on Windows is npx.cmd
+        try:
+            self.proc = subprocess.Popen(
+                [command, *spec.get("args", [])],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, env={**os.environ, **(spec.get("env") or {})},
+            )
+        except OSError as exc:
+            raise MCPError(f"cannot start {spec['command']}: {exc}") from None
+        threading.Thread(target=self._read, daemon=True).start()
+        try:
+            self.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smartquick", "version": VERSION}}, 120)
+            self.send({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
+        except Exception:
+            self.stop()
+            raise
+
+    def _read(self) -> None:
+        for raw in self.proc.stdout:
+            self.lines.put(raw)
+        self.lines.put(None)
+
+    def send(self, message: dict) -> None:
+        try:
+            self.proc.stdin.write((json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8"))
+            self.proc.stdin.flush()
+        except (OSError, ValueError) as exc:
+            raise MCPError(f"{self.name}: cannot write to the server: {exc}") from None
+
+    def request(self, method: str, params: dict, timeout: float) -> dict:
+        self.next_id += 1
+        wanted = self.next_id
+        self.send({"jsonrpc": "2.0", "id": wanted, "method": method, "params": params})
+        deadline = time.time() + timeout
+        while True:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                raise MCPError(f"{self.name}: no answer to {method} within {timeout:.0f}s")
+            try:
+                raw = self.lines.get(timeout=remaining)
+            except queue.Empty:
+                continue
+            if raw is None:
+                raise MCPError(f"{self.name}: the server exited")
+            try:
+                message = json.loads(raw.decode("utf-8", "replace"))
+            except ValueError:
+                continue
+            if message.get("id") != wanted:
+                continue  # a notification, or noise on stdout
+            if "error" in message:
+                error = message["error"]
+                raise MCPError(f"{self.name}: {error.get('message', error) if isinstance(error, dict) else error}")
+            return message.get("result") or {}
+
+    def stop(self) -> None:
+        proc, self.proc = self.proc, None
+        if proc is None:
+            return
+        for stream in (proc.stdin,):
+            try:
+                stream.close()
+            except (OSError, ValueError):
+                pass
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            _stop_tree(proc)
+            proc.wait(timeout=5)
+        try:
+            proc.stdout.close()
+        except (OSError, ValueError):
+            pass
+
+
+MCP_CLIENTS: dict[str, MCPClient] = {}
+MCP_CALL_TIMEOUT = 300.0
+
+
+def _stop_mcp_clients() -> None:
+    for client in list(MCP_CLIENTS.values()):
+        client.stop()
+
+
+atexit.register(_stop_mcp_clients)
+
+
+def mcp_config(state_dir: Path) -> dict:
+    """The servers of .sq/mcp.json: {name: {command, args, env?}}."""
+    try:
+        data = json.loads((state_dir / "mcp.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    servers = data.get("servers") if isinstance(data, dict) else None
+    return servers if isinstance(servers, dict) else {}
+
+
+def _mcp_client(name: str) -> MCPClient:
+    servers = mcp_config(Path(STATE_DIR))
+    spec = servers.get(name)
+    if not isinstance(spec, dict) or not spec.get("command"):
+        raise MCPError(f"no MCP server named {name!r} in {STATE_DIR}/mcp.json. Available: {', '.join(sorted(servers)) or 'none'}")
+    client = MCP_CLIENTS.get(name)
+    if client is None or client.spec != spec:
+        if client is not None:
+            client.stop()
+        client = MCP_CLIENTS[name] = MCPClient(name, spec)
+    client.start()
+    return client
+
+
+def mcp_list(name: str = "") -> str:
+    """Names of the servers in .sq/mcp.json, or the tools of one server."""
+    servers = mcp_config(Path(STATE_DIR))
+    if not name:
+        return f"servers in {STATE_DIR}/mcp.json: " + (", ".join(sorted(servers)) or "none")
+    tools = _mcp_client(name).request("tools/list", {}, 120).get("tools") or []
+    lines = []
+    for tool in tools:
+        schema = tool.get("inputSchema") or {}
+        required = schema.get("required") or []
+        params = ", ".join(f"{key}: {value.get('type', 'any')}{'' if key in required else '?'}" for key, value in (schema.get("properties") or {}).items())
+        lines.append(f"{tool.get('name')}({params}) — {tool.get('description', '')}")
+    return "\n".join(lines) if lines else f"{name} has no tools"
+
+
+def mcp_call(name: str, tool: str, arguments_json: str = "{}") -> str:
+    """Call a tool of an MCP server; the answer comes back as text."""
+    args = _parse_args(arguments_json)
+    if args is None:
+        return "[error] arguments_json must be a JSON object"
+    try:
+        result = _mcp_client(name).request("tools/call", {"name": tool, "arguments": args}, MCP_CALL_TIMEOUT)
+    except MCPError as exc:
+        return f"[error] {exc}"
+    parts = [item.get("text", "") if item.get("type") == "text" else f"[{item.get('type', 'other')} content omitted]" for item in result.get("content") or []]
+    text = "\n".join(parts)
+    return f"[error] {text}" if result.get("isError") else text
+
+
 # ---------------------------------------------------------------- CLI
 
 
@@ -1392,6 +1641,104 @@ def cmd_doctor(args) -> int:
     return 0
 
 
+def license_name(text: str) -> str:
+    """The name of a permissive license, or an empty string for anything else."""
+    head = text[:8000].lower()
+    marks = (
+        ("MIT", (("permission is hereby granted, free of charge",),)),
+        ("Apache-2.0", (("apache license",), ("version 2.0",))),
+        ("BSD", (("redistribution and use in source and binary forms",),)),
+        ("ISC", (("permission to use, copy, modify, and/or distribute this software",),)),
+        ("CC0", (("creative commons zero", "cc0 1.0 universal"),)),
+        ("Unlicense", (("this is free and unencumbered software",),)),
+    )
+    for name, groups in marks:
+        if all(any(alternative in head for alternative in group) for group in groups):
+            return name
+    return ""
+
+
+def cmd_extend(args) -> int:
+    """Seed the skill and MCP tools. With --profile, import the skills and the
+    stdio MCP servers of plugins under a permissive license, and with --own the
+    profile's own skills. Nothing is ever removed."""
+    state = State(args.workdir)
+    state.init()
+    seeded = []
+    for name, content in (("mcp.py", DEFAULT_MCP_TOOLS), ("skill.py", DEFAULT_SKILL_TOOL)):
+        path = state.path("tools") / name
+        if not path.exists():
+            _write(path, content)
+            seeded.append(name)
+    print("tools: " + (", ".join(seeded) + " added" if seeded else "mcp.py and skill.py already present"))
+    if not args.profile:
+        return 0
+    profile = Path(args.profile).expanduser()
+    cache = profile / "v2" / "plugin-cache" / "official"
+    imported, skipped = [], []
+    servers = dict(mcp_config(state.dir))
+    for plugin in sorted(p for p in cache.iterdir() if p.is_dir()) if cache.is_dir() else []:
+        meta_path = plugin / ".minimax-plugin" / "plugin.json"
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+        except (OSError, ValueError):
+            meta = {}
+        name = meta.get("name") or plugin.name
+        lic_path = plugin / "LICENSE"
+        license = license_name(_read(lic_path) or "") if lic_path.exists() else ""
+        if not license:
+            skipped.append(f"{name}: no permissive LICENSE")
+            continue
+        for skill_md in sorted(plugin.glob("skills/*/SKILL.md")):
+            target = state.dir / "skills" / f"{name}__{skill_md.parent.name}"
+            imported.append(f"skill {name}__{skill_md.parent.name} ({license})")
+            if not args.dry_run:
+                shutil.copytree(skill_md.parent, target, dirs_exist_ok=True)
+                shutil.copy2(lic_path, target / "LICENSE")
+        for value in meta.get("mcpServers") or []:
+            if not isinstance(value, str):
+                continue
+            try:
+                cfg = json.loads((plugin / value).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                skipped.append(f"{name}: cannot read {value}")
+                continue
+            entries = cfg.get("mcpServers") if isinstance(cfg.get("mcpServers"), dict) else cfg
+            for server, spec in (entries.items() if isinstance(entries, dict) else []):
+                if not isinstance(spec, dict):
+                    continue
+                if spec.get("type", "stdio") != "stdio" or not spec.get("command"):
+                    skipped.append(f"mcp {name}/{server}: not a stdio server")
+                    continue
+                entry = {"command": spec["command"], "args": list(spec.get("args") or [])}
+                if spec.get("env"):
+                    entry["env"] = spec["env"]
+                servers[server] = entry
+                imported.append(f"mcp {server} ({name}, {license})")
+    if args.own:
+        for skill_md in sorted((profile / "skills").glob("*/SKILL.md")):
+            target = state.dir / "skills" / skill_md.parent.name
+            imported.append(f"skill {skill_md.parent.name} (own)")
+            if not args.dry_run:
+                shutil.copytree(skill_md.parent, target, dirs_exist_ok=True)
+    if not args.dry_run:
+        _write(state.path("mcp.json"), json.dumps({"servers": servers}, indent=2, ensure_ascii=False) + "\n")
+    for line in imported:
+        print(("would import " if args.dry_run else "imported ") + line)
+    for line in skipped:
+        print("skipped " + line)
+    print(f"{len(imported)} imported, {len(skipped)} skipped" + (" (dry run: nothing written)" if args.dry_run else ""))
+    return 0
+
+
+def cmd_selftest() -> int:
+    here = Path(__file__).resolve().parent
+    if not (here / "tests").is_dir():
+        print("no tests directory next to sq.py")
+        return 1
+    return subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=str(here)).returncode
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="sq.py", description="SmartQuick (SQ): the harness is a file.")
     parser.add_argument("--version", action="version", version=f"SmartQuick {VERSION}")
@@ -1428,6 +1775,14 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("install", help="print the command that connects an MCP client to sq.py")
     p.add_argument("--agent", choices=["claude", "codex", "mcode", "cursor", "json"], default="json")
+
+    p = sub.add_parser("extend", help="add the skill and MCP tools, optionally importing skills and MCP servers from an agent profile")
+    p.add_argument("--workdir", default=".")
+    p.add_argument("--profile", help="profile directory to import from, for example ~/.minimax")
+    p.add_argument("--own", action="store_true", help="also import the profile's own skills (its skills/ folder)")
+    p.add_argument("--dry-run", action="store_true")
+
+    p = sub.add_parser("selftest", help="run the unit tests that ship next to sq.py")
 
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
@@ -1467,8 +1822,13 @@ def main(argv=None) -> int:
     if args.command == "install":
         print(_snippet(args.agent))
         return 0
+    if args.command == "extend":
+        return cmd_extend(args)
+    if args.command == "selftest":
+        return cmd_selftest()
     return 1
 
 
 if __name__ == "__main__":
+    sys.modules.setdefault("sq", sys.modules[__name__])  # tools and hooks can `import sq` and reach this running module
     sys.exit(main())
