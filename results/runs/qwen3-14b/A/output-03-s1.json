@@ -1,0 +1,27 @@
+{
+ "task": "output-03",
+ "family": "output",
+ "level": "medium",
+ "arm": "A",
+ "model": "qwen3:14b",
+ "seed": 1,
+ "solved": false,
+ "verify_exit": 1,
+ "harness": "F:\\GitHub\\smartquick\\bench\\frozen\\sq.py",
+ "reason": "stop",
+ "turns": 9,
+ "input_tokens": 12348,
+ "output_tokens": 401,
+ "elapsed_s": 23.5,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 0,
+ "tool_calls": 8,
+ "sq_mentions": 0,
+ "journal": "F:\\GitHub\\smartquick\\results\\journals\\qwen3-14b\\A\\output-03-s1.jsonl"
+}

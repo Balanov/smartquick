@@ -1,0 +1,27 @@
+{
+ "task": "pipeline-04",
+ "family": "pipeline",
+ "level": "medium",
+ "arm": "B",
+ "model": "qwen3:14b",
+ "seed": 1,
+ "solved": false,
+ "verify_exit": 1,
+ "harness": "F:\\GitHub\\smartquick\\bench\\frozen\\sq.py",
+ "reason": "stop",
+ "turns": 6,
+ "input_tokens": 9417,
+ "output_tokens": 891,
+ "elapsed_s": 40.6,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 0,
+ "tool_calls": 5,
+ "sq_mentions": 0,
+ "journal": "F:\\GitHub\\smartquick\\results\\journals\\qwen3-14b\\B\\pipeline-04-s1.jsonl"
+}

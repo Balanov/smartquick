@@ -1,0 +1,27 @@
+{
+ "task": "refactor-04",
+ "family": "refactor",
+ "level": "medium",
+ "arm": "C",
+ "model": "qwen3:14b",
+ "seed": 1,
+ "solved": false,
+ "verify_exit": 1,
+ "harness": "F:\\GitHub\\smartquick\\bench\\frozen\\sq.py",
+ "reason": "api_error",
+ "turns": 1,
+ "input_tokens": 0,
+ "output_tokens": 0,
+ "elapsed_s": 599.9,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 1,
+ "tool_calls": 0,
+ "sq_mentions": 0,
+ "journal": "F:\\GitHub\\smartquick\\results\\superseded\\timeout-1\\journals\\qwen3-14b\\C\\refactor-04-s1.jsonl"
+}
