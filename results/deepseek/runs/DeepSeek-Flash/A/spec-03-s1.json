@@ -1,0 +1,28 @@
+{
+ "task": "spec-03",
+ "family": "spec",
+ "level": "medium",
+ "arm": "A",
+ "model": "DeepSeek-Flash",
+ "seed": 1,
+ "solved": true,
+ "verify_exit": 0,
+ "harness": "F:\\GitHub\\smartquick\\sq.py",
+ "reason": "stop",
+ "turns": 3,
+ "input_tokens": 5733,
+ "output_tokens": 1568,
+ "cached_tokens": 4224,
+ "elapsed_s": 11.7,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 0,
+ "tool_calls": 2,
+ "sq_mentions": 0,
+ "journal": "journals/DeepSeek-Flash/A/spec-03-s1.jsonl"
+}

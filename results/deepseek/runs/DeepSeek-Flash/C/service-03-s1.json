@@ -1,0 +1,28 @@
+{
+ "task": "service-03",
+ "family": "service",
+ "level": "medium",
+ "arm": "C",
+ "model": "DeepSeek-Flash",
+ "seed": 1,
+ "solved": true,
+ "verify_exit": 0,
+ "harness": "F:\\GitHub\\smartquick\\sq.py",
+ "reason": "stop",
+ "turns": 10,
+ "input_tokens": 66689,
+ "output_tokens": 7709,
+ "cached_tokens": 64000,
+ "elapsed_s": 49.7,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 0,
+ "tool_calls": 9,
+ "sq_mentions": 0,
+ "journal": "journals/DeepSeek-Flash/C/service-03-s1.jsonl"
+}

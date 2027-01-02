@@ -1,0 +1,28 @@
+{
+ "task": "pipeline-03",
+ "family": "pipeline",
+ "level": "medium",
+ "arm": "C",
+ "model": "DeepSeek-Flash",
+ "seed": 1,
+ "solved": false,
+ "verify_exit": 1,
+ "harness": "F:\\GitHub\\smartquick\\sq.py",
+ "reason": "stop",
+ "turns": 3,
+ "input_tokens": 6021,
+ "output_tokens": 1343,
+ "cached_tokens": 4480,
+ "elapsed_s": 10.9,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 0,
+ "tool_calls": 2,
+ "sq_mentions": 0,
+ "journal": "journals/DeepSeek-Flash/C/pipeline-03-s1.jsonl"
+}
