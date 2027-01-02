@@ -42,6 +42,26 @@ class ArmsTest(unittest.TestCase):
         self.assertEqual(prompt.count("Your harness is the folder .sq/"), 1)
         self.assertEqual(prompt.count("You are a coding agent."), 1)
 
+    def test_arm_cf_is_c_with_a_frozen_harness(self):
+        opts = arms.prepare("Cf", self.root)
+        self.assertTrue(opts["freeze"])
+        self.assertNotIn("state_class", opts)
+        prompt = self.prompt()
+        self.assertIn("You are a coding agent.", prompt)
+        self.assertEqual(prompt.count("Your harness is the folder .sq/"), 1)
+
+    def test_restricted_replaces_the_shell_in_every_arm(self):
+        for arm in ("A", "B", "C", "Cf"):
+            root = self.root / arm
+            root.mkdir()
+            arms.prepare(arm, root, restricted=True)
+            shell = (root / ".sq" / "tools" / "bash.py").read_text(encoding="utf-8")
+            self.assertIn("ALLOWED = (", shell)
+            harness, notes = sq.load_harness(sq.State(root), None)
+            self.assertEqual(notes, [])
+            self.assertIn("only into .sq/", harness.tools["bash"].schema["function"]["description"])
+        self.assertEqual(sorted(harness.tools), ["bash"])
+
     def test_arm_b_has_the_preset_tools_and_a_fixed_timeout(self):
         opts = arms.prepare("B", self.root)
         self.assertTrue(opts["freeze"])

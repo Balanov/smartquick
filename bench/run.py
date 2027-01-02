@@ -50,6 +50,7 @@ def main() -> int:
     parser.add_argument("--no-seed", action="store_true", help="do not add seed to the request (see run_one.py)")
     parser.add_argument("--window", type=int, default=16384, help="context window of the model in tokens (see run_one.py)")
     parser.add_argument("--harness", choices=["frozen", "current"], default="frozen", help="harness to run (see run_one.py)")
+    parser.add_argument("--restricted", action="store_true", help="use the shell of the mechanism test in every arm (see run_one.py)")
     parser.add_argument("--results", default=str(ROOT / "results"))
     parser.add_argument("--work", default=os.environ.get("SMARTQUICK_BENCH_TMP", "F:/.tmp/smartquick/bench/work"))
     args = parser.parse_args()
@@ -85,6 +86,7 @@ def main() -> int:
                     "--journal-out", str(journal_out), "--out", str(out),
                     *(["--extra-file", args.extra_file] if args.extra_file else ["--extra-json", args.extra_json]),
                     "--window", str(args.window), "--harness", args.harness, *(["--stream"] if args.stream else []), *(["--no-seed"] if args.no_seed else []),
+                    *(["--restricted"] if args.restricted else []),
                 ]
                 started = time.time()
                 proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")

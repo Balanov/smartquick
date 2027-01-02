@@ -50,7 +50,7 @@ def journal_metrics(journal: Path) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--task-dir", required=True)
-    parser.add_argument("--arm", required=True, choices=["A", "B", "C"])
+    parser.add_argument("--arm", required=True, choices=["A", "B", "C", "Cf"])
     parser.add_argument("--workdir", required=True)
     parser.add_argument("--model", required=True)
     parser.add_argument("--base-url", required=True)
@@ -64,6 +64,7 @@ def main() -> int:
     parser.add_argument("--no-seed", action="store_true", help="do not add seed to the request (a provider that fixes its sampling does not take one)")
     parser.add_argument("--window", type=int, default=16384, help="context window of the model in tokens; arm B compacts at 80%% of it")
     parser.add_argument("--harness", choices=["frozen", "current"], default="frozen", help="frozen: the copy the protocol fixed; current: sq.py in the repository root")
+    parser.add_argument("--restricted", action="store_true", help="use the shell of the mechanism test (bench/presets/mech/bash.py) in every arm")
     parser.add_argument("--journal-out", default="")
     parser.add_argument("--out", default="")
     args = parser.parse_args()
@@ -85,7 +86,7 @@ def main() -> int:
         "model": args.model, "base_url": args.base_url, "api_key_env": args.api_key_env,
         "max_turns": args.max_turns, "max_seconds": args.max_seconds, "stream": bool(args.stream), "quiet": True, "extra": extra,
     }
-    opts.update(arms.prepare(args.arm, workdir, window=args.window))
+    opts.update(arms.prepare(args.arm, workdir, window=args.window, restricted=args.restricted))
     result = sq.run(task_text, workdir, opts, state_class=opts.pop("state_class", sq.State))
 
     try:

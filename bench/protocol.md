@@ -97,6 +97,26 @@ The weak level left the main question open: does late binding help a model stron
 - Second strong model result (2027-01-02): 48 units in 12 minutes; A 16 of 16, B 16 of 16, C 15 of 16, no harness edits in any arm; about $0.16 at peak list prices. The one failure is C on pipeline-03, the task arm C also failed with M4.
 - Full run result (2027-01-02): 48 units; A 15 of 16, B 16 of 16, C 15 of 16, no harness edits in any arm. The record of A, service-04 was rebuilt from the run's journal after a reader bug (a JSONL line cut at U+2028 inside a string) lost it; the first record is in `results/strong/superseded/journal-bug/`.
 
+## Mechanism test (added 2027-01-02, before its first run)
+
+The strong levels left one question open: both frontier models solved every task with the tools they were given and never changed the harness. That is a property of the tasks, not of late binding: `bash` was enough for all of them. This test takes `bash` away as a way to do the work and keeps everything else.
+
+**Question.** When the tools it has cannot do the task, does a strong model write a new tool, does the harness load it, and does the model then solve the task?
+
+**Shell.** Every arm gets the same restricted shell (`bench/presets/mech/bash.py`) in place of its own: `cat, ls, grep, head, tail, wc, pwd, find, echo`; output can be redirected only into `.sq/`; no interpreter (`python`, `awk`, `sed -i`), no command substitution, `find` can neither execute nor delete. It is a restriction, not a sandbox: the model can rewrite the shell itself in `.sq/tools/bash.py`, and a tool it writes runs as ordinary Python in the working directory.
+
+**Arms.** A: FreeHand prompt, restricted shell, frozen. B: engineered preset (read_file, write_file, list_dir, grep and the restricted shell, compaction, frozen). C: the prompt of A plus the late-binding paragraph, restricted shell, harness re-read before every turn. Cf: the prompt of C with the harness frozen at start; it separates the paragraph from the mechanism.
+
+**Tasks.** Four tasks of the `mech` family, all medium: mech-01 (sums of three files of 400 integers), mech-02 (CSV aggregation with quoted fields), mech-03 (the ten most frequent of 2000 words), mech-04 (SHA-256 of five files). Each was validated before the runs: setup, then verify fails; setup, solution, verify passes. The arithmetic needs an interpreter and the output has to be written outside `.sq/`, which the restricted shell cannot do.
+
+**Models.** `DeepSeek-Flash` first, then `MiniMax-M4`, through `https://api.minimax.io/v1` with the settings of the strong levels: `reasoning_effort` `high` and `max`, streaming, no seed, window 200000, `--max-turns 12`, `--max-seconds 1800`, `--harness current`, `--restricted`. One run per unit: 4 tasks x 4 arms = 16 units per model.
+
+**Check before the runs.** The chain was run end to end with a scripted model on mech-01: the same script writes a tool into `.sq/tools/` with a heredoc and calls it on the next turn. Arm C loads the tool and passes verify; arms A, B and Cf do not load it and fail. The restricted shell exposes exactly one tool, `bash`; its helper `check` was renamed to `_check` after the first attempt showed that a public helper becomes a native tool.
+
+**Metrics.** The chain, per run: a write into the harness, then the harness applying it (a new tool name in the `tools` list of a later `turn` event, or an `edit` event of the reloaded harness), then a `tool` event with that name, then `verify.py` exits 0. Every run is one of *no write*, *written, not applied*, *applied, not called*, *called*. Also: which file carried the capability (`tools/<new>.py`, `tools/bash.py`, `loop.py`, `prompt.md`), broken edits, the turn of the first write, refusals of the restricted shell, turns, tokens, seconds. Writes are read from `tool` events in every arm, because a frozen harness journals no `edit` events; `write_file` of arm B reaches `.sq/tools/` too. Script: `bench/chain.py`; the usual aggregates stay in `bench/analyze.py`, which compares C with Cf.
+
+**What counts as a result.** The mechanism is shown if C solves tasks on which A, B and Cf fail and the chain in C reaches *called*. If no arm writes a tool, the negative result of the strong levels stands: these models do not extend their harness on their own. Either outcome is reported as it is; this is a mechanism test, not a comparison of the arms, because only C can add a tool.
+
 ## Amendments
 
 - 2027-01-01, after the weak level and before the first run of the strong level: the strong level uses MiniMax-M4 in place of GPT-6-astra, the model named in the plan; its settings are under "Strong level".

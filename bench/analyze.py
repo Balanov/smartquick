@@ -125,7 +125,7 @@ def main() -> int:
         summary[model_dir.name] = {
             "model": runs[0]["model"],
             "arms": {arm: aggregate([r for r in runs if r["arm"] == arm]) for arm in arms},
-            "paired": [paired(runs, a, b) for a, b in (("A", "C"), ("A", "B"), ("B", "C")) if a in arms and b in arms],
+            "paired": [paired(runs, a, b) for a, b in (("A", "C"), ("A", "B"), ("B", "C"), ("C", "Cf")) if a in arms and b in arms],
             "edits_detail": edit_details(runs, results),
             "tasks": sorted({r["task"] for r in runs}),
         }
