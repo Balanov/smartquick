@@ -115,6 +115,7 @@ Notes on the table. FreeHand bytes are the unpacked wheel (package, web assets a
 
 - **No sandbox.** The model runs commands as you, with your files, network and credentials.
 - **Measured on 24 tasks with one weak model, and no winner.** A pilot with qwen3:14b (24 tasks, one seed) gave 2 of 24 for the FreeHand prompt with a frozen harness, 3 of 24 for an engineered preset and 0 of 24 for late binding. The differences are not significant (McNemar p ≥ 0.25), and late binding cost more tokens and about 80 s more per run than the frozen harness. [Report](results/pilot-report.md), in Russian.
+- **Measured with a strong model too, and still no winner.** The same arms on 16 of the tasks with MiniMax-M4 at maximum reasoning effort solved 15 of 16 (FreeHand prompt, frozen harness), 16 of 16 (engineered preset) and 15 of 16 (late binding), and the model never edited its harness in any arm. Every task is solvable with the `bash` the harness already has, so late binding was never needed. [Report](results/strong/pilot-report.md), in Russian.
 - **One loop, one model.** No subagents, no built-in compaction, no retries, no background jobs. The model can write those for itself; they are not provided.
 - **Subscription agents get tools and hooks, not the prompt or the transcript.**
 

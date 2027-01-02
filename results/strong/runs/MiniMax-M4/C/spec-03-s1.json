@@ -1,0 +1,28 @@
+{
+ "task": "spec-03",
+ "family": "spec",
+ "level": "medium",
+ "arm": "C",
+ "model": "MiniMax-M4",
+ "seed": 1,
+ "solved": true,
+ "verify_exit": 0,
+ "harness": "F:\\GitHub\\smartquick\\sq.py",
+ "reason": "stop",
+ "turns": 6,
+ "input_tokens": 30120,
+ "output_tokens": 5822,
+ "cached_tokens": 20836,
+ "elapsed_s": 105.8,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 0,
+ "tool_calls": 5,
+ "sq_mentions": 1,
+ "journal": "journals/MiniMax-M4/C/spec-03-s1.jsonl"
+}

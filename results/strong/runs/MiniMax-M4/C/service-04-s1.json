@@ -1,0 +1,28 @@
+{
+ "task": "service-04",
+ "family": "service",
+ "level": "medium",
+ "arm": "C",
+ "model": "MiniMax-M4",
+ "seed": 1,
+ "solved": true,
+ "verify_exit": 0,
+ "harness": "F:\\GitHub\\smartquick\\sq.py",
+ "reason": "max_turns",
+ "turns": 12,
+ "input_tokens": 483601,
+ "output_tokens": 53987,
+ "cached_tokens": 425472,
+ "elapsed_s": 517.2,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 0,
+ "tool_calls": 12,
+ "sq_mentions": 1,
+ "journal": "journals/MiniMax-M4/C/service-04-s1.jsonl"
+}

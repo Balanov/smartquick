@@ -1,0 +1,182 @@
+{
+ "MiniMax-M4": {
+  "model": "MiniMax-M4",
+  "arms": {
+   "A": {
+    "n": 16,
+    "solved": 15,
+    "solve_rate": 0.9375,
+    "mean_turns": 7.4375,
+    "mean_input_tokens": 275732.0625,
+    "mean_output_tokens": 48878.25,
+    "mean_elapsed_s": 124.125,
+    "mean_tool_calls": 6.6875,
+    "edits": {
+     "prompt": 0,
+     "tool": 0,
+     "loop": 0,
+     "transcript": 0
+    },
+    "broken_edits": 0,
+    "notes": 0,
+    "sq_mentions": 0,
+    "by_level": {
+     "light": {
+      "n": 4,
+      "solved": 4
+     },
+     "medium": {
+      "n": 12,
+      "solved": 11
+     }
+    },
+    "reasons": {
+     "max_turns": 4,
+     "stop": 12
+    }
+   },
+   "B": {
+    "n": 16,
+    "solved": 16,
+    "solve_rate": 1.0,
+    "mean_turns": 7.5625,
+    "mean_input_tokens": 98316.9375,
+    "mean_output_tokens": 11183.5625,
+    "mean_elapsed_s": 88.04375,
+    "mean_tool_calls": 9.4375,
+    "edits": {
+     "prompt": 0,
+     "tool": 0,
+     "loop": 0,
+     "transcript": 0
+    },
+    "broken_edits": 0,
+    "notes": 0,
+    "sq_mentions": 10,
+    "by_level": {
+     "light": {
+      "n": 4,
+      "solved": 4
+     },
+     "medium": {
+      "n": 12,
+      "solved": 12
+     }
+    },
+    "reasons": {
+     "max_turns": 1,
+     "stop": 15
+    }
+   },
+   "C": {
+    "n": 16,
+    "solved": 15,
+    "solve_rate": 0.9375,
+    "mean_turns": 6.625,
+    "mean_input_tokens": 83290.5625,
+    "mean_output_tokens": 9995.25,
+    "mean_elapsed_s": 107.8375,
+    "mean_tool_calls": 5.8125,
+    "edits": {
+     "prompt": 0,
+     "tool": 0,
+     "loop": 0,
+     "transcript": 0
+    },
+    "broken_edits": 0,
+    "notes": 1,
+    "sq_mentions": 5,
+    "by_level": {
+     "light": {
+      "n": 4,
+      "solved": 4
+     },
+     "medium": {
+      "n": 12,
+      "solved": 11
+     }
+    },
+    "reasons": {
+     "api_error": 1,
+     "max_turns": 1,
+     "stop": 14
+    }
+   }
+  },
+  "paired": [
+   {
+    "first": "A",
+    "second": "C",
+    "pairs": 16,
+    "first_only_solved": 0,
+    "second_only_solved": 0,
+    "mcnemar_p": 1.0,
+    "mean_token_diff": -231324.5,
+    "token_diff_ci95": [
+     -658219.75,
+     -4723.875
+    ],
+    "mean_time_diff_s": -16.287499999999998,
+    "time_diff_ci95": [
+     -51.481249999999996,
+     12.024999999999997
+    ]
+   },
+   {
+    "first": "A",
+    "second": "B",
+    "pairs": 16,
+    "first_only_solved": 0,
+    "second_only_solved": 1,
+    "mcnemar_p": 1.0,
+    "mean_token_diff": -215109.8125,
+    "token_diff_ci95": [
+     -668368.4375,
+     32954.0
+    ],
+    "mean_time_diff_s": -36.081250000000004,
+    "time_diff_ci95": [
+     -81.40000000000002,
+     2.1187500000000004
+    ]
+   },
+   {
+    "first": "B",
+    "second": "C",
+    "pairs": 16,
+    "first_only_solved": 1,
+    "second_only_solved": 0,
+    "mcnemar_p": 1.0,
+    "mean_token_diff": -16214.6875,
+    "token_diff_ci95": [
+     -56300.75,
+     23222.125
+    ],
+    "mean_time_diff_s": 19.793750000000006,
+    "time_diff_ci95": [
+     -10.1375,
+     53.98125000000001
+    ]
+   }
+  ],
+  "edits_detail": [],
+  "tasks": [
+   "data-01",
+   "data-03",
+   "data-04",
+   "output-01",
+   "output-03",
+   "output-04",
+   "pipeline-03",
+   "pipeline-04",
+   "refactor-01",
+   "refactor-03",
+   "refactor-04",
+   "service-03",
+   "service-04",
+   "spec-01",
+   "spec-03",
+   "spec-04"
+  ]
+ }
+}

@@ -1,0 +1,28 @@
+{
+ "task": "refactor-01",
+ "family": "refactor",
+ "level": "light",
+ "arm": "C",
+ "model": "MiniMax-M4",
+ "seed": 1,
+ "solved": true,
+ "verify_exit": 0,
+ "harness": "F:\\GitHub\\smartquick\\sq.py",
+ "reason": "api_error",
+ "turns": 3,
+ "input_tokens": 3048,
+ "output_tokens": 1553,
+ "cached_tokens": 952,
+ "elapsed_s": 16.5,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 1,
+ "tool_calls": 2,
+ "sq_mentions": 0,
+ "journal": "journals/MiniMax-M4/C/refactor-01-s1.jsonl"
+}

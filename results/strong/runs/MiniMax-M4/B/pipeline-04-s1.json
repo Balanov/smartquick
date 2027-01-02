@@ -1,0 +1,28 @@
+{
+ "task": "pipeline-04",
+ "family": "pipeline",
+ "level": "medium",
+ "arm": "B",
+ "model": "MiniMax-M4",
+ "seed": 1,
+ "solved": true,
+ "verify_exit": 0,
+ "harness": "F:\\GitHub\\smartquick\\sq.py",
+ "reason": "stop",
+ "turns": 7,
+ "input_tokens": 27060,
+ "output_tokens": 3206,
+ "cached_tokens": 17664,
+ "elapsed_s": 31.8,
+ "edits": {
+  "prompt": 0,
+  "tool": 0,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 0,
+ "tool_calls": 10,
+ "sq_mentions": 1,
+ "journal": "journals/MiniMax-M4/B/pipeline-04-s1.jsonl"
+}

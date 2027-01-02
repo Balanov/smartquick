@@ -80,7 +80,23 @@ Local GPU time only. The strong level and arm X are not part of this run: the AP
 - The public Exercism slice of 20 tasks: it is the first thing to cut when the budget is short, and it needs a test runner that is not installed.
 - The strong level (GPT-6-astra) and arm X (Codex CLI): they need the key.
 
+## Strong level (added 2027-01-01, before its first run)
+
+The weak level left the main question open: does late binding help a model strong enough to use it. The strong level repeats the same three arms on the same tasks with a frontier model.
+
+- Model: `MiniMax-M4` through `https://api.minimax.io/v1` (OpenAI-compatible chat completions). Request fields besides the core ones: `reasoning_effort: "max"`. No `seed` and no `temperature`: the provider fixes sampling and takes no seed.
+- Streaming is on. The provider streams the reasoning as it is produced; without streaming a long reasoning phase sends nothing and the 600 s request timeout ends the run as `api_error`.
+- Harness: `sq.py` from the repository root, not the frozen copy. It returns the provider's `reasoning_content` in the assistant message of the transcript, which the provider asks for in multi-turn tool use. The frozen copy stays the harness of the weak level.
+- Window: 200000 tokens for arm B's compaction threshold (the provider's window is 1M).
+- Limits: `--max-turns 12` and `--max-seconds 1800` per run.
+- Seeds: none; one run per unit.
+- Calibration: the four light tasks (spec-01, data-01, output-01, refactor-01) in all three arms. After it: token use and cost at the provider's list prices (input $0.80, output $3.10, cached input reads $0.05 per million tokens), and whether the light tasks still separate the arms. The full run is decided after the calibration.
+- Calibration result (2027-01-02): 12 of 12 units solved, no harness edits in any arm, about $0.19 at list prices. The light tasks do not separate the arms, so the full run is the 12 medium tasks in all three arms (36 units); the light tasks keep their calibration result. One unit (C, refactor-01) ended with a transport error after its solution was in place; a unit that ends unsolved with a transport error is repeated once.
+- Results: `results/strong/`; the weak level stays in `results/`.
+- Full run result (2027-01-02): 48 units; A 15 of 16, B 16 of 16, C 15 of 16, no harness edits in any arm. The record of A, service-04 was rebuilt from the run's journal after a reader bug (a JSONL line cut at U+2028 inside a string) lost it; the first record is in `results/strong/superseded/journal-bug/`.
+
 ## Amendments
 
+- 2027-01-01, after the weak level and before the first run of the strong level: the strong level uses MiniMax-M4 in place of GPT-6-astra, the model named in the plan; its settings are under "Strong level".
 - 2027-01-01, after the calibration of four tasks and before the main run: arm B no longer shows the per-turn meter line (its `meter` hook returns an empty string). The line comes from the SmartQuick loop and belongs to arms A and C by design; a typical engineered harness shows none. In the calibration the model in arm B described the meter line instead of doing the task (B, data-01). The four calibration runs of arm B were moved to `results/superseded/calibration-1/` and repeated.
 - 2027-01-01, after the main run: four units ended with `api_error: timed out`, that is no answer from the model endpoint within the 600 s request timeout. The last request of each was replayed in streaming mode, outside the results. B/data-04: the model answers with a long text (first token after 5 s, still streaming after 120 s). B/output-03: the same request returns no token for 120 s in three replays; with an output cap of 400 tokens it ends after 25 s with an empty answer; without tools the same conversation is answered in 10 s. Both are reproducible behaviour of the model on that request, so the two units stay unsolved and were not repeated. C/refactor-04 and C/service-01: the replayed request is answered in 4 s and 12 s, so the stall was not tied to the request; the two units were repeated once with the same parameters, and the first attempts are kept in `results/superseded/timeout-1/`. The repeat of C/refactor-04 ran normally (12 turns, unsolved); the repeat of C/service-01 stalled again at the same turn and stays unsolved with `api_error`.
