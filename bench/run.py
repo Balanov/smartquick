@@ -55,6 +55,15 @@ def main() -> int:
     parser.add_argument("--work", default=os.environ.get("SMARTQUICK_BENCH_TMP", "F:/.tmp/smartquick/bench/work"))
     args = parser.parse_args()
 
+    if args.api_key_env:  # a key that cannot be sent is an infrastructure failure, not a result
+        key = os.environ.get(args.api_key_env) or ""
+        if not key:
+            print(f"environment variable {args.api_key_env} is not set; nothing was run")
+            return 1
+        if not key.isascii() or not key.isprintable():
+            print(f"the value of {args.api_key_env} is not a printable ASCII key; nothing was run")
+            return 1
+
     results = Path(args.results)
     work = Path(args.work)
     model_dir = safe(args.model)
