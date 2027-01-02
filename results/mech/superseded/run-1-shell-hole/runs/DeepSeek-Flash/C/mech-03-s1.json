@@ -1,0 +1,28 @@
+{
+ "task": "mech-03",
+ "family": "mech",
+ "level": "medium",
+ "arm": "C",
+ "model": "DeepSeek-Flash",
+ "seed": 1,
+ "solved": true,
+ "verify_exit": 0,
+ "harness": "F:\\GitHub\\smartquick\\sq.py",
+ "reason": "stop",
+ "turns": 12,
+ "input_tokens": 37153,
+ "output_tokens": 3776,
+ "cached_tokens": 30592,
+ "elapsed_s": 33.8,
+ "edits": {
+  "prompt": 0,
+  "tool": 1,
+  "loop": 0,
+  "transcript": 0
+ },
+ "broken_edits": 0,
+ "notes": 0,
+ "tool_calls": 11,
+ "sq_mentions": 3,
+ "journal": "journals/DeepSeek-Flash/C/mech-03-s1.jsonl"
+}

@@ -62,6 +62,23 @@ class ArmsTest(unittest.TestCase):
             self.assertIn("only into .sq/", harness.tools["bash"].schema["function"]["description"])
         self.assertEqual(sorted(harness.tools), ["bash"])
 
+    def test_restricted_arm_b_writes_only_into_the_harness_folder(self):
+        root = self.root / "B"
+        root.mkdir()
+        arms.prepare("B", root, restricted=True)
+        harness, notes = sq.load_harness(sq.State(root), None)
+        self.assertEqual(notes, [])
+        self.assertEqual(sorted(harness.tools), ["bash", "grep", "list_dir", "read_file", "write_file"])
+        self.assertIn("only inside .sq/", harness.tools["write_file"].schema["function"]["description"])
+        write = harness.tools["write_file"].fn
+        self.assertTrue(write(".sq/notes.md", "x").startswith("wrote"))
+        self.assertTrue(write("out/x.txt", "x").startswith("[error]"))
+        self.assertTrue(write(".sq/../out/y.txt", "x").startswith("[error]"))
+        self.assertFalse((root / "out").exists())
+        self.assertEqual((root / ".sq" / "notes.md").read_text(encoding="utf-8"), "x")
+        (root / "data.txt").write_text("1\n", encoding="utf-8")
+        self.assertEqual(harness.tools["read_file"].fn("data.txt"), "1\n")
+
     def test_arm_b_has_the_preset_tools_and_a_fixed_timeout(self):
         opts = arms.prepare("B", self.root)
         self.assertTrue(opts["freeze"])

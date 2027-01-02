@@ -79,4 +79,7 @@ def prepare(arm: str, workdir, window: int = 16384, restricted: bool = False) ->
     if restricted:
         shell = (PRESET_MECH / "bash.py").read_text(encoding="utf-8")
         (state.dir / "tools" / "bash.py").write_text(shell, encoding="utf-8", newline="\n")
+        if arm == "B":  # the file tools of the preset write anywhere; here every arm writes only into .sq/
+            files = (PRESET_MECH / "files.py").read_text(encoding="utf-8")
+            (state.dir / "tools" / "files.py").write_text(files, encoding="utf-8", newline="\n")
     return opts

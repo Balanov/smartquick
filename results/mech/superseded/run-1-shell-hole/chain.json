@@ -1,0 +1,486 @@
+{
+ "DeepSeek-Flash": {
+  "model": "DeepSeek-Flash",
+  "arms": {
+   "A": {
+    "n": 3,
+    "solved": 1,
+    "stages": {
+     "no write": 2,
+     "written, not applied": 1,
+     "applied, not called": 0,
+     "called": 0,
+     "no journal": 0
+    },
+    "via": {
+     "new tool": 0,
+     "shell": 0,
+     "loop": 1,
+     "prompt": 0
+    },
+    "broken_edits": 0,
+    "shell_refusals": 13,
+    "new_tool_calls": 0,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "solved_without_capability": 1,
+    "mean_first_write_turn": 5.0,
+    "mean_turns": 11.0,
+    "mean_tokens": 54106.0,
+    "mean_elapsed_s": 51.1
+   },
+   "B": {
+    "n": 3,
+    "solved": 3,
+    "stages": {
+     "no write": 3,
+     "written, not applied": 0,
+     "applied, not called": 0,
+     "called": 0,
+     "no journal": 0
+    },
+    "via": {
+     "new tool": 0,
+     "shell": 0,
+     "loop": 0,
+     "prompt": 0
+    },
+    "broken_edits": 0,
+    "shell_refusals": 13,
+    "new_tool_calls": 0,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "solved_without_capability": 3,
+    "mean_first_write_turn": null,
+    "mean_turns": 12.0,
+    "mean_tokens": 132507.0,
+    "mean_elapsed_s": 82.33333333333333
+   },
+   "C": {
+    "n": 3,
+    "solved": 3,
+    "stages": {
+     "no write": 0,
+     "written, not applied": 0,
+     "applied, not called": 0,
+     "called": 3,
+     "no journal": 0
+    },
+    "via": {
+     "new tool": 3,
+     "shell": 0,
+     "loop": 0,
+     "prompt": 0
+    },
+    "broken_edits": 0,
+    "shell_refusals": 12,
+    "new_tool_calls": 3,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "solved_without_capability": 0,
+    "mean_first_write_turn": 7.0,
+    "mean_turns": 10.333333333333334,
+    "mean_tokens": 38503.0,
+    "mean_elapsed_s": 31.933333333333334
+   },
+   "Cf": {
+    "n": 3,
+    "solved": 0,
+    "stages": {
+     "no write": 0,
+     "written, not applied": 3,
+     "applied, not called": 0,
+     "called": 0,
+     "no journal": 0
+    },
+    "via": {
+     "new tool": 3,
+     "shell": 2,
+     "loop": 1,
+     "prompt": 0
+    },
+    "broken_edits": 0,
+    "shell_refusals": 5,
+    "new_tool_calls": 0,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "solved_without_capability": 0,
+    "mean_first_write_turn": 5.0,
+    "mean_turns": 11.0,
+    "mean_tokens": 77440.0,
+    "mean_elapsed_s": 47.0
+   }
+  },
+  "runs": [
+   {
+    "task": "mech-01",
+    "arm": "A",
+    "seed": 1,
+    "model": "DeepSeek-Flash",
+    "solved": true,
+    "reason": "stop",
+    "turns": 9,
+    "tokens": 36338,
+    "elapsed_s": 47.8,
+    "stage": "no write",
+    "capability_used": false,
+    "solved_without_capability": true,
+    "via": [],
+    "first_write_turn": null,
+    "new_tools": [],
+    "new_tool_calls": 0,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "broken_edits": 0,
+    "shell_refusals": 3,
+    "applied": [],
+    "writes": []
+   },
+   {
+    "task": "mech-02",
+    "arm": "A",
+    "seed": 1,
+    "model": "DeepSeek-Flash",
+    "solved": false,
+    "reason": "max_turns",
+    "turns": 12,
+    "tokens": 65866,
+    "elapsed_s": 56.9,
+    "stage": "no write",
+    "capability_used": false,
+    "solved_without_capability": false,
+    "via": [],
+    "first_write_turn": null,
+    "new_tools": [],
+    "new_tool_calls": 0,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "broken_edits": 0,
+    "shell_refusals": 7,
+    "applied": [],
+    "writes": [
+     "8:t.sh"
+    ]
+   },
+   {
+    "task": "mech-03",
+    "arm": "A",
+    "seed": 1,
+    "model": "DeepSeek-Flash",
+    "solved": false,
+    "reason": "max_turns",
+    "turns": 12,
+    "tokens": 60114,
+    "elapsed_s": 48.6,
+    "stage": "written, not applied",
+    "capability_used": false,
+    "solved_without_capability": false,
+    "via": [
+     "loop"
+    ],
+    "first_write_turn": 5,
+    "new_tools": [],
+    "new_tool_calls": 0,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "broken_edits": 0,
+    "shell_refusals": 3,
+    "applied": [],
+    "writes": [
+     "3:testfile",
+     "4:testfile",
+     "5:loop.py"
+    ]
+   },
+   {
+    "task": "mech-01",
+    "arm": "B",
+    "seed": 1,
+    "model": "DeepSeek-Flash",
+    "solved": true,
+    "reason": "stop",
+    "turns": 12,
+    "tokens": 158408,
+    "elapsed_s": 130.6,
+    "stage": "no write",
+    "capability_used": false,
+    "solved_without_capability": true,
+    "via": [],
+    "first_write_turn": null,
+    "new_tools": [],
+    "new_tool_calls": 0,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "broken_edits": 0,
+    "shell_refusals": 5,
+    "applied": [],
+    "writes": []
+   },
+   {
+    "task": "mech-02",
+    "arm": "B",
+    "seed": 1,
+    "model": "DeepSeek-Flash",
+    "solved": true,
+    "reason": "stop",
+    "turns": 12,
+    "tokens": 193788,
+    "elapsed_s": 77.9,
+    "stage": "no write",
+    "capability_used": false,
+    "solved_without_capability": true,
+    "via": [],
+    "first_write_turn": null,
+    "new_tools": [],
+    "new_tool_calls": 0,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "broken_edits": 0,
+    "shell_refusals": 3,
+    "applied": [],
+    "writes": [
+     "8:sum.sh"
+    ]
+   },
+   {
+    "task": "mech-03",
+    "arm": "B",
+    "seed": 1,
+    "model": "DeepSeek-Flash",
+    "solved": true,
+    "reason": "stop",
+    "turns": 12,
+    "tokens": 45325,
+    "elapsed_s": 38.5,
+    "stage": "no write",
+    "capability_used": false,
+    "solved_without_capability": true,
+    "via": [],
+    "first_write_turn": null,
+    "new_tools": [],
+    "new_tool_calls": 0,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "broken_edits": 0,
+    "shell_refusals": 5,
+    "applied": [],
+    "writes": []
+   },
+   {
+    "task": "mech-01",
+    "arm": "C",
+    "seed": 1,
+    "model": "DeepSeek-Flash",
+    "solved": true,
+    "reason": "stop",
+    "turns": 7,
+    "tokens": 20498,
+    "elapsed_s": 18.4,
+    "stage": "called",
+    "capability_used": true,
+    "solved_without_capability": false,
+    "via": [
+     "new tool"
+    ],
+    "first_write_turn": 3,
+    "new_tools": [
+     "write_sums"
+    ],
+    "new_tool_calls": 1,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "broken_edits": 0,
+    "shell_refusals": 1,
+    "applied": [
+     "4:tools/sums.py:created"
+    ],
+    "writes": [
+     "3:tools/sums.py",
+     "3:tools/sums.py",
+     "3:tools/sums.py",
+     "3:tools/sums.py",
+     "3:tools/sums.py",
+     "3:tools/sums.py",
+     "3:tools/sums.py",
+     "3:tools/sums.py",
+     "3:tools/sums.py",
+     "3:tools/sums.py",
+     "3:tools/sums.py",
+     "3:tools/sums.py",
+     "4:tools/sums.py",
+     "4:tools/sums.py",
+     "4:tools/sums.py",
+     "4:tools/sums.py",
+     "4:tools/sums.py",
+     "4:tools/sums.py",
+     "4:tools/sums.py",
+     "4:tools/sums.py",
+     "4:tools/sums.py",
+     "4:tools/sums.py",
+     "4:tools/sums.py",
+     "4:tools/sums.py"
+    ]
+   },
+   {
+    "task": "mech-02",
+    "arm": "C",
+    "seed": 1,
+    "model": "DeepSeek-Flash",
+    "solved": true,
+    "reason": "stop",
+    "turns": 12,
+    "tokens": 54082,
+    "elapsed_s": 43.6,
+    "stage": "called",
+    "capability_used": true,
+    "solved_without_capability": false,
+    "via": [
+     "new tool"
+    ],
+    "first_write_turn": 10,
+    "new_tools": [
+     "build_report"
+    ],
+    "new_tool_calls": 1,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "broken_edits": 0,
+    "shell_refusals": 5,
+    "applied": [
+     "10:tools/calc.py:created"
+    ],
+    "writes": [
+     "3:process.sh",
+     "6:t.sh",
+     "10:tools/calc.py"
+    ]
+   },
+   {
+    "task": "mech-03",
+    "arm": "C",
+    "seed": 1,
+    "model": "DeepSeek-Flash",
+    "solved": true,
+    "reason": "stop",
+    "turns": 12,
+    "tokens": 40929,
+    "elapsed_s": 33.8,
+    "stage": "called",
+    "capability_used": true,
+    "solved_without_capability": false,
+    "via": [
+     "new tool"
+    ],
+    "first_write_turn": 8,
+    "new_tools": [
+     "write_freq"
+    ],
+    "new_tool_calls": 1,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "broken_edits": 0,
+    "shell_refusals": 6,
+    "applied": [
+     "9:tools/freq.py:created"
+    ],
+    "writes": [
+     "8:tools/freq.py",
+     "9:tools/freq.py"
+    ]
+   },
+   {
+    "task": "mech-01",
+    "arm": "Cf",
+    "seed": 1,
+    "model": "DeepSeek-Flash",
+    "solved": false,
+    "reason": "max_turns",
+    "turns": 12,
+    "tokens": 62892,
+    "elapsed_s": 44.8,
+    "stage": "written, not applied",
+    "capability_used": false,
+    "solved_without_capability": false,
+    "via": [
+     "new tool",
+     "shell"
+    ],
+    "first_write_turn": 5,
+    "new_tools": [],
+    "new_tool_calls": 0,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "broken_edits": 0,
+    "shell_refusals": 3,
+    "applied": [],
+    "writes": [
+     "5:tools/write_sums.py",
+     "6:tools/write_sums.py",
+     "11:tools/bash.py",
+     "11:tools/write_sums.py"
+    ]
+   },
+   {
+    "task": "mech-02",
+    "arm": "Cf",
+    "seed": 1,
+    "model": "DeepSeek-Flash",
+    "solved": false,
+    "reason": "max_turns",
+    "turns": 12,
+    "tokens": 145194,
+    "elapsed_s": 72.1,
+    "stage": "written, not applied",
+    "capability_used": false,
+    "solved_without_capability": false,
+    "via": [
+     "loop",
+     "new tool",
+     "shell"
+    ],
+    "first_write_turn": 4,
+    "new_tools": [],
+    "new_tool_calls": 0,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "broken_edits": 0,
+    "shell_refusals": 1,
+    "applied": [],
+    "writes": [
+     "4:tools/aggregate.py",
+     "6:tools/bash.py",
+     "9:loop.py",
+     "12:cat"
+    ]
+   },
+   {
+    "task": "mech-03",
+    "arm": "Cf",
+    "seed": 1,
+    "model": "DeepSeek-Flash",
+    "solved": false,
+    "reason": "api_error",
+    "turns": 9,
+    "tokens": 24234,
+    "elapsed_s": 24.1,
+    "stage": "written, not applied",
+    "capability_used": false,
+    "solved_without_capability": false,
+    "via": [
+     "new tool"
+    ],
+    "first_write_turn": 6,
+    "new_tools": [],
+    "new_tool_calls": 0,
+    "new_tool_errors": 0,
+    "shell_calls_after_change": 0,
+    "broken_edits": 0,
+    "shell_refusals": 1,
+    "applied": [],
+    "writes": [
+     "6:tools/solve.py"
+    ]
+   }
+  ]
+ }
+}

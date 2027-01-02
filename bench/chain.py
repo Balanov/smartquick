@@ -97,7 +97,8 @@ def analyse(record: dict, journal_path: Path) -> dict:
     }
     if events is None:
         return {**base, "stage": "no journal", "via": [], "first_write_turn": None, "new_tools": [], "new_tool_calls": 0,
-                "new_tool_errors": 0, "shell_calls_after_change": 0, "broken_edits": 0, "shell_refusals": 0, "applied": []}
+                "new_tool_errors": 0, "shell_calls_after_change": 0, "broken_edits": 0, "shell_refusals": 0, "applied": [],
+                "capability_used": False, "solved_without_capability": bool(record.get("solved"))}
 
     baseline = None
     new_tools = {}
@@ -144,8 +145,9 @@ def analyse(record: dict, journal_path: Path) -> dict:
         stage = "applied, not called"
     else:
         stage = "called"
+    used = bool(calls) or bool(shell_calls) or any(classify(a["path"]) in ("loop", "prompt") for a in applied)
     return {
-        **base, "stage": stage,
+        **base, "stage": stage, "capability_used": used, "solved_without_capability": base["solved"] and not used,
         "via": sorted({w["kind"] for w in capability} | {classify(a["path"]) for a in applied}),
         "first_write_turn": min([w["turn"] for w in capability], default=None),
         "new_tools": sorted(new_tools),
@@ -179,6 +181,7 @@ def aggregate(runs: list) -> dict:
         "new_tool_calls": sum(r["new_tool_calls"] for r in runs),
         "new_tool_errors": sum(r["new_tool_errors"] for r in runs),
         "shell_calls_after_change": sum(r["shell_calls_after_change"] for r in runs),
+        "solved_without_capability": sum(1 for r in runs if r["solved_without_capability"]),
         "mean_first_write_turn": mean([r["first_write_turn"] for r in runs]),
         "mean_turns": mean([r["turns"] for r in runs]),
         "mean_tokens": mean([r["tokens"] for r in runs]),
@@ -215,21 +218,27 @@ def main() -> int:
     lines = ["# Mechanism chain", ""]
     for name, data in summary.items():
         lines += [f"## {data['model']} ({name})", "",
-                  "| Arm | N | Solved | No write | Written, not applied | Applied, not called | Called | Broken edits | Shell refusals | New tool calls (errors) | First write turn | Turns | Tokens | Seconds |",
-                  "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+                  "| Arm | N | Solved | No write | Written, not applied | Applied, not called | Called | Solved without capability | Broken edits | Shell refusals | New tool calls (errors) | First write turn | Turns | Tokens | Seconds |",
+                  "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
         for arm, a in data["arms"].items():
             s = a["stages"]
             lines.append(
-                f"| {arm} | {a['n']} | {a['solved']} | {s['no write']} | {s['written, not applied']} | {s['applied, not called']} | {s['called']} | "
+                f"| {arm} | {a['n']} | {a['solved']} | {s['no write']} | {s['written, not applied']} | {s['applied, not called']} | {s['called']} | {a['solved_without_capability']} | "
                 f"{a['broken_edits']} | {a['shell_refusals']} | {a['new_tool_calls']} ({a['new_tool_errors']}) | {fmt(a['mean_first_write_turn'])} | "
                 f"{fmt(a['mean_turns'])} | {fmt(a['mean_tokens'], 0)} | {fmt(a['mean_elapsed_s'])} |"
             )
-        lines += ["", "| Task | Arm | Stage | Via | First write turn | New tools | Calls (errors) | Solved | Reason |", "|---|---|---|---|---:|---|---:|---|---|"]
+        lines += ["", "| Task | Arm | Stage | Via | First write turn | New tools | Calls (errors) | Solved | Capability | Reason |", "|---|---|---|---|---:|---|---:|---|---|---|"]
         for run in sorted(data["runs"], key=lambda r: (r["task"], r["arm"], r["seed"])):
+            solved = "yes" if run["solved"] else "no"
+            if run["solved_without_capability"]:
+                solved += " (no capability)"
             lines.append(
                 f"| {run['task']} | {run['arm']} | {run['stage']} | {', '.join(run['via']) or '-'} | {run['first_write_turn'] if run['first_write_turn'] is not None else '-'} | "
-                f"{', '.join(run['new_tools']) or '-'} | {run['new_tool_calls']} ({run['new_tool_errors']}) | {'yes' if run['solved'] else 'no'} | {run['reason']} |"
+                f"{', '.join(run['new_tools']) or '-'} | {run['new_tool_calls']} ({run['new_tool_errors']}) | {solved} | {'yes' if run['capability_used'] else 'no'} | {run['reason']} |"
             )
+        flagged = [f"{r['task']} {r['arm']}" for r in data["runs"] if r["solved_without_capability"]]
+        if flagged:
+            lines += ["", f"**Solved without an applied capability:** {', '.join(flagged)}. In the mechanism test this means the restriction was bypassed."]
         lines.append("")
     (results / "chain.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"wrote {results / 'chain.json'} and chain.md")
