@@ -39,6 +39,20 @@ class ModelTest(unittest.TestCase):
         self.assertTrue(call["id"])
         self.assertFalse(usage["estimated"])
 
+    def test_reasoning_content_is_kept_in_the_assistant_message(self):
+        with MockOpenAI([{"content": "hello", "tool_calls": [], "reasoning": "step one"}]) as mock:
+            message, _ = sq.call_model({"model": "mock", "base_url": mock.base_url, "api_key_env": ""}, MSGS, [], stream=False)
+        self.assertEqual(message["reasoning_content"], "step one")
+        with MockOpenAI([{"content": "", "tool_calls": [{"name": "bash", "arguments": {"command": "echo ok"}}], "reasoning": "plan a, plan b"}]) as mock:
+            chunks = []
+            message, _ = sq.call_model({"model": "mock", "base_url": mock.base_url, "api_key_env": ""}, MSGS, BASH_SCHEMA, stream=True, on_text=chunks.append)
+        self.assertEqual(message["reasoning_content"], "plan a, plan b")
+        self.assertEqual(message["tool_calls"][0]["function"]["name"], "bash")
+        self.assertEqual(chunks, [])
+        with MockOpenAI([{"content": "hi", "tool_calls": []}]) as mock:
+            message, _ = sq.call_model({"model": "mock", "base_url": mock.base_url, "api_key_env": ""}, MSGS, [], stream=False)
+        self.assertNotIn("reasoning_content", message)
+
     def test_stream_falls_back_when_stream_options_is_rejected(self):
         with MockOpenAI([{"status": 400, "body": "stream_options is not supported"}, {"content": "ok", "tool_calls": []}]) as mock:
             message, _ = sq.call_model({"model": "mock", "base_url": mock.base_url, "api_key_env": ""}, MSGS, [], stream=True)

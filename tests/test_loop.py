@@ -46,6 +46,17 @@ class LoopTest(unittest.TestCase):
         self.assertEqual(results[1], "hi Ann")
         self.assertTrue(any(e["type"] == "edit" and e["path"] == "tools/greet.py" and e["action"] == "created" for e in events))
 
+    def test_reasoning_content_is_sent_back_with_the_assistant_message(self):
+        result, mock, transcript, events = self.loop([
+            {"content": "", "tool_calls": ECHO, "reasoning": "plan: echo"},
+            {"content": "done", "tool_calls": []},
+        ])
+        self.assertEqual(result["reason"], "stop")
+        assistant = [m for m in transcript if m["role"] == "assistant"][0]
+        self.assertEqual(assistant["reasoning_content"], "plan: echo")
+        sent = [m for m in mock.requests[1]["messages"] if m.get("role") == "assistant"][0]
+        self.assertEqual(sent["reasoning_content"], "plan: echo")
+
     def test_prompt_edit_is_picked_up(self):
         def edit_prompt(body):
             (self.root / ".sq" / "prompt.md").write_text("NEW PROMPT", encoding="utf-8")

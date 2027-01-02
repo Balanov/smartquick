@@ -91,7 +91,7 @@ def edit_details(runs: list, results: Path) -> list:
         if not path.is_absolute():
             path = results / path
         try:
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            lines = path.read_text(encoding="utf-8", errors="replace").split("\n")  # a JSON line ends at \n only, not at U+2028
         except OSError:
             continue
         for line in lines:

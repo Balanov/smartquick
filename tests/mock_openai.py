@@ -3,9 +3,10 @@
     with MockOpenAI([{"content": "hi", "tool_calls": []}]) as mock:
         ...  # mock.base_url, mock.requests, mock.auth
 
-A reply is {"content", "tool_calls": [{"name", "arguments"}], "status", "body",
-"side_effect", "raw", "cut"}: "raw" sends that body verbatim (JSON, or one SSE
-data line when the request asks for a stream); "cut" ends the response early.
+A reply is {"content", "tool_calls": [{"name", "arguments"}], "reasoning", "status",
+"body", "side_effect", "raw", "cut"}: "reasoning" is returned as reasoning_content;
+"raw" sends that body verbatim (JSON, or one SSE data line when the request asks
+for a stream); "cut" ends the response early.
 """
 import json
 import threading
@@ -14,6 +15,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 def _chunks(message, usage):
+    if message.get("reasoning_content"):
+        text = message["reasoning_content"]
+        half = len(text) // 2
+        for part in (text[:half], text[half:]):
+            yield {"choices": [{"index": 0, "delta": {"reasoning_content": part}, "finish_reason": None}]}
     if message.get("content"):
         yield {"choices": [{"index": 0, "delta": {"role": "assistant", "content": message["content"]}, "finish_reason": None}]}
     for i, call in enumerate(message.get("tool_calls") or []):
@@ -95,6 +101,8 @@ class MockOpenAI:
                     for i, c in enumerate(reply.get("tool_calls") or [])
                 ]
                 message = {"role": "assistant", "content": reply.get("content"), "tool_calls": calls or None}
+                if reply.get("reasoning"):
+                    message["reasoning_content"] = reply["reasoning"]
                 usage = {"prompt_tokens": reply.get("input", 100), "completion_tokens": reply.get("output", 10), "prompt_tokens_details": {"cached_tokens": 0}}
                 if body.get("stream"):
                     self._stream()

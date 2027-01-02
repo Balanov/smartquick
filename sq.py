@@ -328,7 +328,10 @@ class Journal:
     def write(self, type_: str, turn: int = 0, **fields) -> None:
         record = {"t": round(time.time(), 3), "type": type_, "turn": turn}
         record.update(fields)
-        self.fh.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+        text = json.dumps(record, ensure_ascii=False, default=str)
+        for char in ("\u2028", "\u2029", "\u0085"):  # line separators for str.splitlines(), raw in JSON: escape them
+            text = text.replace(char, "\\u%04x" % ord(char))
+        self.fh.write(text + "\n")
         self.fh.flush()
 
     def close(self) -> None:
@@ -767,12 +770,14 @@ class ModelError(Exception):
 _call_counter = 0
 
 
-def _assistant(content, calls: list) -> dict:
+def _assistant(content, calls: list, reasoning: str = "") -> dict:
     global _call_counter
     _call_counter += 1
     if content is not None and not isinstance(content, str):
         content = str(content)
     message = {"role": "assistant", "content": content or None}
+    if reasoning:
+        message["reasoning_content"] = reasoning  # a thinking provider (MiniMax-M4) wants its reasoning back in the history
     if calls:
         message["tool_calls"] = [
             {
@@ -819,8 +824,9 @@ def _post(url: str, payload: dict, headers: dict, messages, stream: bool, on_tex
                     for c in raw.get("tool_calls") or []
                     if isinstance(c, dict)
                 ]
-                return _assistant(raw.get("content"), calls), _usage(data.get("usage"), messages)
-            text, calls, usage = "", {}, None
+                reasoning = raw.get("reasoning_content")
+                return _assistant(raw.get("content"), calls, reasoning if isinstance(reasoning, str) else ""), _usage(data.get("usage"), messages)
+            text, calls, usage, reasoning_parts = "", {}, None, []
             finished = False
             for raw_line in response:
                 line = raw_line.decode("utf-8", "replace").strip()
@@ -851,6 +857,8 @@ def _post(url: str, payload: dict, headers: dict, messages, stream: bool, on_tex
                     text += delta["content"]
                     if on_text:
                         on_text(delta["content"])
+                if isinstance(delta.get("reasoning_content"), str):
+                    reasoning_parts.append(delta["reasoning_content"])
                 for call in delta.get("tool_calls") or []:
                     if not isinstance(call, dict):
                         continue
@@ -863,7 +871,7 @@ def _post(url: str, payload: dict, headers: dict, messages, stream: bool, on_tex
             if not finished:
                 raise ModelError(0, "the model stream ended before the reply was complete")
             ordered = [calls[i] for i in sorted(calls)]
-            return _assistant(text, ordered), _usage(usage, messages)
+            return _assistant(text, ordered, "".join(reasoning_parts)), _usage(usage, messages)
     except ModelError:
         raise
     except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
@@ -1228,7 +1236,7 @@ class MCP:
         if text is None:
             return ""
         if name == "journal.jsonl":
-            return "\n".join(text.splitlines()[-50:])
+            return "\n".join([line for line in text.split("\n") if line][-50:])
         return text
 
     def call(self, name: str, args: dict) -> tuple[str, bool]:
@@ -1629,7 +1637,7 @@ def trace(journal_path, out_path) -> tuple[int, int]:
         html = (viewer / "index.html").read_text(encoding="utf-8")
         css = (viewer / "viewer.css").read_text(encoding="utf-8")
         js = (viewer / "viewer.js").read_text(encoding="utf-8")
-        lines = Path(journal_path).read_text(encoding="utf-8").splitlines()
+        lines = Path(journal_path).read_text(encoding="utf-8").split("\n")
     except OSError as exc:
         raise SystemExit(f"cannot read {exc.filename}: {exc.strerror}") from None
     if "DATA_JSON" not in html:

@@ -45,6 +45,11 @@ def main() -> int:
     parser.add_argument("--max-turns", type=int, default=12)
     parser.add_argument("--max-seconds", type=float, default=600)
     parser.add_argument("--extra-json", default=DEFAULT_EXTRA)
+    parser.add_argument("--extra-file", default="", help="JSON file with the extra request fields; takes precedence over --extra-json")
+    parser.add_argument("--stream", action="store_true", help="stream the model answer (see run_one.py)")
+    parser.add_argument("--no-seed", action="store_true", help="do not add seed to the request (see run_one.py)")
+    parser.add_argument("--window", type=int, default=16384, help="context window of the model in tokens (see run_one.py)")
+    parser.add_argument("--harness", choices=["frozen", "current"], default="frozen", help="harness to run (see run_one.py)")
     parser.add_argument("--results", default=str(ROOT / "results"))
     parser.add_argument("--work", default=os.environ.get("SMARTQUICK_BENCH_TMP", "F:/.tmp/smartquick/bench/work"))
     args = parser.parse_args()
@@ -77,7 +82,9 @@ def main() -> int:
                     sys.executable, str(RUN_ONE), "--task-dir", str(task), "--arm", arm, "--workdir", str(workdir),
                     "--model", args.model, "--base-url", args.base_url, "--api-key-env", args.api_key_env,
                     "--seed", str(seed), "--max-turns", str(args.max_turns), "--max-seconds", str(args.max_seconds),
-                    "--extra-json", args.extra_json, "--journal-out", str(journal_out), "--out", str(out),
+                    "--journal-out", str(journal_out), "--out", str(out),
+                    *(["--extra-file", args.extra_file] if args.extra_file else ["--extra-json", args.extra_json]),
+                    "--window", str(args.window), "--harness", args.harness, *(["--stream"] if args.stream else []), *(["--no-seed"] if args.no_seed else []),
                 ]
                 started = time.time()
                 proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
